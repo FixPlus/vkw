@@ -359,6 +359,15 @@ public:
                               blits.size(), blits.data(), filter);
   }
 
+  void blitImage(VkImage srcImage, VkImage dstImage,
+                 std::span<const VkImageBlit> blits,
+                 VkFilter filter = VK_FILTER_LINEAR) noexcept {
+    m_symbols->vkCmdBlitImage(m_buffer, srcImage,
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dstImage,
+                              VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                              blits.size(), blits.data(), filter);
+  }
+
 private:
   friend class BufferRecorder;
   TransferPassRecorder(CommandBuffer &buffer) : BasicRecorder(buffer) {}
