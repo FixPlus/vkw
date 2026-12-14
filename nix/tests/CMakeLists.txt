@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.25)
+project(vkw_installed_consumer LANGUAGES CXX)
+
+find_package(vkw 0.0.4 CONFIG REQUIRED)
+option(VKW_EXPECT_EXCEPTIONS "Expected public exception setting" ON)
+option(VKW_EXPECT_REFERENCE_GUARD "Expected public reference guard setting" OFF)
+
+add_executable(consumer main.cpp)
+target_link_libraries(consumer PRIVATE vkw::vkwrt)
+target_compile_definitions(consumer PRIVATE
+        VKW_EXPECT_EXCEPTIONS=$<BOOL:${VKW_EXPECT_EXCEPTIONS}>
+        VKW_EXPECT_REFERENCE_GUARD=$<BOOL:${VKW_EXPECT_REFERENCE_GUARD}>)
+
+# Windows locates the installed DLL beside the consumer executable.
+if(WIN32)
+    add_custom_command(TARGET consumer POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                $<TARGET_FILE:vkw::vkwrt> $<TARGET_FILE_DIR:consumer>
+            VERBATIM)
+endif()
+
+enable_testing()
+add_test(NAME installed-consumer COMMAND consumer)

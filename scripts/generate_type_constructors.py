@@ -81,11 +81,19 @@ if __name__ == '__main__':
         if name.startswith('vkCreate'):
             types.append(fill_Type_desc(command))
 
+    # Vulkan 1.0 declarations may span several base/compute/graphics records.
+    core_requirements = [require
+                         for feature in root.findall('feature')
+                         if feature.attrib.get('number') == '1.0'
+                         and 'vulkan' in feature.attrib.get('api', '').split(',')
+                         for require in feature.findall('require')
+                         if 'vulkan' in require.attrib.get('api', 'vulkan').split(',')]
+    core_commands = {command.attrib.get('name')
+                     for require in core_requirements for command in require.iter('command')
+                     if 'vulkan' in command.attrib.get('api', 'vulkan').split(',')}
+    core_types = {vk_type.attrib.get('name')
+                  for require in core_requirements for vk_type in require.iter('type')
+                  if 'vulkan' in vk_type.attrib.get('api', 'vulkan').split(',')}
     for t in types:
-        if t.creator == 'void':
-            continue
-        for core_command in root.find('feature').iter('command'):
-            if core_command.attrib.get('name') == t.constructor:
-                for core_type in root.find('feature').iter('type'):
-                    if core_type.attrib.get('name') == t.type:
-                        t.generate()
+        if t.creator != 'void' and t.constructor in core_commands and t.type in core_types:
+            t.generate()

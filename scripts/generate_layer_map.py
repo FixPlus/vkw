@@ -25,6 +25,6 @@ if __name__ == '__main__':
 
     os.chdir(parsed_args.path)
 
-    for filename in glob.glob("*.json"):
-        file = open(filename, 'r')
-        gen_map_entry(json.load(file))
+    for filename in sorted(glob.glob("*.json")):
+        with open(filename, 'r', encoding='utf-8') as file:
+            gen_map_entry(json.load(file))
