@@ -5,7 +5,7 @@
 #include <vma/vk_mem_alloc.h>
 
 #ifdef _WIN32
-#include <Libloaderapi.h>
+#include <libloaderapi.h>
 #elif defined __linux__
 #include <dlfcn.h>
 #endif

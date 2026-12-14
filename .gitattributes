@@ -1,0 +1,4 @@
+# These files contain embedded POSIX shell code, which requires LF endings.
+/flake.nix text eol=lf
+/nix/package.nix text eol=lf
+/nix/windows-msvc.nix text eol=lf

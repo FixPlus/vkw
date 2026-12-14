@@ -191,19 +191,20 @@ def filter_commands(command):
     return 'vulkan' in export_list and not globalCommand(command).find('name').text
 
 def generateCoreDefinitions():
-    feature_apis = filter(lambda x: 'vulkan' in x.attrib.get('api').split(',') ,doc.getroot().findall('feature'))
-    minor = 0
-    major = 1
+    # New registries split a core version into base/compute/graphics records.
+    # Combine those records while keeping the existing Core<major, minor> API.
+    features_by_version = {}
+    for feature in doc.getroot().findall('feature'):
+        if 'vulkan' not in feature.attrib.get('api', '').split(','):
+            continue
+        version = tuple(map(int, feature.attrib['number'].split('.')))
+        features_by_version.setdefault(version, []).append(feature)
     prev_instance_class = "SymbolTableBase<VkInstance>"
     prev_device_class = "SymbolTableBase<VkDevice>"
 
     print("#ifdef VKW_DUMP_CORE_CLASSES")
 
-    for feature in feature_apis:
-        if feature.attrib.get('number') != str(major) + '.' + str(minor):
-            major += 1
-            minor = 0
-            continue
+    for (major, minor), features in sorted(features_by_version.items()):
 
         current_instance_class = "InstanceCore<" + str(major) + "," + str(minor) + ">"
         instance_core_header = "template<>\n"
@@ -219,15 +220,19 @@ def generateCoreDefinitions():
 
         instance_command_list = []
         device_command_list = []
-        for command_set in feature.findall('require'):
-            for command in command_set.iter('command'):
-                command_name = command.attrib.get('name')
-                if globalCommand(command_name):
+        for feature in features:
+            for command_set in feature.findall('require'):
+                if 'vulkan' not in command_set.attrib.get('api', 'vulkan').split(','):
                     continue
-                if instanceLevelCommand(command_name):
-                    instance_command_list.append(command_name)
-                else:
-                    device_command_list.append(command_name)
+                for command in command_set.iter('command'):
+                    if 'vulkan' not in command.attrib.get('api', 'vulkan').split(','):
+                        continue
+                    command_name = command.attrib.get('name')
+                    if globalCommand(command_name):
+                        continue
+                    commands = instance_command_list if instanceLevelCommand(command_name) else device_command_list
+                    if command_name not in commands:
+                        commands.append(command_name)
 
         for command in instance_command_list:
             instance_core_header += command + "(getProcAddrT<PFN_" + command + ">(\"" + command + "\")),\n"
@@ -253,7 +258,6 @@ def generateCoreDefinitions():
         prev_instance_class = current_instance_class
         prev_device_class = current_device_class
 
-        minor += 1
     print("#endif") # #ifdef VKW_DUMP_CORE_CLASSES
 
 if __name__ == '__main__':

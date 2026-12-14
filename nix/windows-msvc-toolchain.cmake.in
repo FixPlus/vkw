@@ -1,0 +1,33 @@
+set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_VERSION 10.0)
+set(CMAKE_SYSTEM_PROCESSOR AMD64)
+
+set(CMAKE_C_COMPILER "@clangCl@")
+set(CMAKE_CXX_COMPILER "@clangCl@")
+set(CMAKE_C_COMPILER_TARGET x86_64-pc-windows-msvc)
+set(CMAKE_CXX_COMPILER_TARGET x86_64-pc-windows-msvc)
+set(CMAKE_LINKER "@lldLink@")
+set(CMAKE_AR "@llvmLib@")
+set(CMAKE_RC_COMPILER "@llvmRc@")
+set(CMAKE_MT "@llvmMt@")
+
+# xwin supplies the MSVC STL/CRT, UCRT, and Windows API headers. Use unwrapped
+# LLVM tools so the Linux stdenv cannot inject its own headers or linker flags.
+set(_msvc_includes "/imsvc@windowsSdk@/crt/include /imsvc@windowsSdk@/sdk/include/ucrt /imsvc@windowsSdk@/sdk/include/shared /imsvc@windowsSdk@/sdk/include/um")
+set(CMAKE_C_FLAGS_INIT "${_msvc_includes} -fms-compatibility-version=19.44")
+set(CMAKE_CXX_FLAGS_INIT "${_msvc_includes} -fms-compatibility-version=19.44")
+set(_msvc_libs "/libpath:@windowsSdk@/crt/lib/x64 /libpath:@windowsSdk@/sdk/lib/ucrt/x64 /libpath:@windowsSdk@/sdk/lib/um/x64 /MANIFEST:NO /Brepro")
+set(CMAKE_EXE_LINKER_FLAGS_INIT "${_msvc_libs}")
+set(CMAKE_SHARED_LINKER_FLAGS_INIT "${_msvc_libs}")
+set(CMAKE_MODULE_LINKER_FLAGS_INIT "${_msvc_libs}")
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL CACHE STRING "MSVC CRT selection")
+
+# Compiler probes must not try to run Windows executables on the build host.
+# The package check separately links a real installed consumer executable.
+set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+set(CMAKE_FIND_ROOT_PATH "@windowsSdk@")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+# Config packages are passed explicitly, including platform-independent headers.
+set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE NEVER)

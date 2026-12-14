@@ -1,0 +1,30 @@
+#include <vkw/Library.hpp>
+#include <vkw/SPIRVModule.hpp>
+#include <vkw/Surface.hpp>
+
+static_assert(vkw::ExceptionsDisabled == !VKW_EXPECT_EXCEPTIONS);
+#ifdef VKW_ENABLE_REFERENCE_GUARD
+static_assert(VKW_EXPECT_REFERENCE_GUARD);
+#else
+static_assert(!VKW_EXPECT_REFERENCE_GUARD);
+#endif
+
+int main() {
+  uint32_t major = 0, minor = 0, revision = 0;
+  vkw_getRuntimeVersion(&major, &minor, &revision);
+  if (major != 0 || minor != 0 || revision != 4)
+    return 1;
+
+  // Exercise the linked SPIRV-Tools runtime without creating a Vulkan device.
+  VKW_spvContext context = nullptr;
+  if (vkw_createSpvContext(&context, nullptr, nullptr) != VKW_OK)
+    return 2;
+  vkw_destroySpvContext(context);
+
+  // Loading the Vulkan loader needs no GPU/ICD. This checks Nix's dlopen RPATH.
+  VKW_RTLoader loader = nullptr;
+  if (vkw_loadVulkan(&loader) != VKW_OK)
+    return 3;
+  vkw_closeVulkan(loader);
+  return 0;
+}
