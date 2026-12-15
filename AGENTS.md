@@ -340,11 +340,11 @@ is deterministic. Core/constructor generators combine the split
 base/compute/graphics records in newer Vulkan registries. The installed config
 requires Vulkan headers at least as new as those used to generate declarations.
 
-Potential platform work: make Xlib/XCB/Wayland selection explicit. Linux
-currently enables both Xlib and XCB, while `Surface.hpp` uses an `#elif` chain
-and therefore exposes only the Xlib constructor in that configuration. The
-runtime implements Windows/Linux loaders; macOS needs a loader implementation
-and platform support before adding a Darwin flake output.
+Linux surface backends are selected explicitly with `VKW_ENABLE_XLIB` and
+`VKW_ENABLE_XCB`; both default ON on Linux. Either one or neither (headless) may
+be selected independently. Wayland is rejected explicitly. See
+`docs/surface-backends.md`. The runtime implements Windows/Linux loaders; macOS
+needs a loader implementation and platform support before adding a Darwin output.
 
 ## Test-driver capabilities and verification scope
 
@@ -358,8 +358,8 @@ Windows executables require a Windows DLL and manifest, rather than a Linux
 `.so`. Keep manifests pointing to their matching libraries and reconfigure
 CMake's cached driver path when changing installations.
 
-Future shader/image tests can use SwiftShader without GPU access, but must
-request its supported capabilities. Hardware-specific features, presentation,
+Shader/image tests execute on SwiftShader without GPU access and request its
+supported capabilities. Hardware-specific features, presentation,
 and host graphics integration need separate coverage. For targeted API failure
 injection, `vkw::VulkanLibraryLoader` can supply fake entry points directly.
 [Khronos' mock ICD](https://github.com/KhronosGroup/Vulkan-Tools/tree/main/icd)
@@ -376,8 +376,35 @@ Previously verified in this workspace:
   cross-built runtime/import library.
 - ARM64 output evaluation only; ARM64 binaries have not been built or run.
 
-The current unit suite covers loader initialization and a device buffer
-fill/readback. It does not yet verify shader or rendered-image results.
+The unit suite covers loader/dispatch failures, allocation and create-info
+lifetimes, wrapper buffer transfers, compute/specialization results, offscreen
+color/depth readback and Vulkan 1.3 dynamic rendering. See
+`docs/supported-scope.md` for precise evidence and remaining workflow limits.
+
+## Repeatable quality and sanitizer gates
+
+From the same prepared Git-enabled Nix shell:
+
+```bash
+nix develop --command python3 scripts/ci/format.py --check
+nix develop --command python3 scripts/ci/format.py --self-test
+nix develop --command python3 scripts/ci/warning_control.py
+nix develop --command python3 scripts/ci/sanitizers.py
+```
+
+Formatting checks an explicit owned-file baseline using pinned clang-format.
+Selected warning errors are private to owned targets and API probes. The native
+Linux sanitizer gate uses a separate headless Debug build with exceptions and
+reference guard enabled. It runs all unit/workflow tests, examples and a matching
+instrumented installed consumer, then requires four precise detection controls.
+Default builds/install interfaces carry no sanitizer flags. ARM64 and Windows
+sanitizer execution are not claimed. See `docs/code-quality.md` and
+`docs/sanitizers.md` for scope, logs and manual opt-in.
+
+The pinned SPIRV-Reflect submodule stays pristine. The build prepares a source
+copy with two empty-range memcpy guards through
+`scripts/prepare_spirv_reflect.py`; the sanitizer gate verifies unnamed/empty
+resource workflows with instrumentation still enabled.
 
 ## Source-control and line-ending hygiene
 

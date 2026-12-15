@@ -21,6 +21,10 @@ endif()
 
 include(api/Checks.cmake)
 vkw_project_warnings(consumer)
+vkw_project_sanitizers(consumer)
+if(vkw_SANITIZERS_ENABLED AND NOT VKW_ENABLE_SANITIZERS)
+    message(FATAL_ERROR "This instrumented-package test consumer requires VKW_ENABLE_SANITIZERS=ON")
+endif()
 get_target_property(vkw_public_roots vkw::vkwrt INTERFACE_INCLUDE_DIRECTORIES)
 vkw_add_api_checks(installed_api_checks vkw::vkwrt ${vkw_public_roots})
 
