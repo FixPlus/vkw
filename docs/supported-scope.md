@@ -11,7 +11,7 @@ the supported workflow claim until its named follow-up is completed. See
 | Loading/dispatch | Runtime loading, instance/device setup and required-entry validation | LibraryTest, DeviceTest, fake-loader missing-entry/version/extension tests; Linux and Windows loader/runtime execution. |
 | Allocation | VMA-backed buffers/images, mapped access, cache forwarding, aligned host allocator | BufferTransferTest, FakeDispatchTest mapping retry, allocator failure injection and ASan/LSan. Detailed allocation statistics remain R25; basic budget fields are not a free-memory guarantee. |
 | Buffers | Typed/staging upload, device copy and synchronized readback | Exact patterns of 1/65/257 uint32_t elements; metadata/usage/move regressions; controlled noncoherent seam. Hardware noncoherent memory has not been exercised. |
-| Images/views | Owned 2D RGBA8 color and D32 depth, views, transitions and image-to-buffer readback | RenderTest and DynamicRenderTest assert interior/background pixels and depth occlusion. Other dimensions, arrays/cubes, stencil/packed depth-stencil, mip workflows and arbitrary format combinations remain E08. Staging-image mapping is R26. |
+| Images/views | Owned 2D RGBA8 color and D32 depth, views, transitions and image-to-buffer readback | RenderTest and DynamicRenderTest assert interior/background pixels and depth occlusion. ImageMetadataTest/ImageTest verify owned queue-family snapshots, allocation/view moves and guarded view lifetimes; metadata aspect tests do not imply rendered-stencil coverage. Other dimensions, arrays/cubes, stencil/packed depth-stencil, mip workflows and arbitrary format combinations remain E08. Staging-image mapping is R26. |
 | Descriptors | Storage-buffer layout, pool, write and single-set compute binding | ComputeTest validates observable shader results. Multiple-set helpers are instantiated; image/sampler/dynamic-offset workflows remain E06. Resource contents are borrowed handles. |
 | Queues/recording | Primary buffer transfer/compute/graphics, queue submission and fence completion | BufferTransferTest, ComputeTest, RenderTest; exact command-argument capture. Batch submit is instantiated. Queues require external synchronization. |
 | Secondary buffers | Inherited legacy render-pass recording/execution, subpass zero | CommandTest captures the secondary level and executes a valid secondary buffer with fence completion. General secondary compute/transfer/dynamic workflows remain E02. |
@@ -44,5 +44,5 @@ Wrapper exceptions-off does not imply compiler -fno-exceptions support.
 
 The original review did not measure line coverage. This work reports behavioral,
 compiler and platform evidence; it does not report a numerical coverage rate.
-Known contract/statistics/staging-image work is tracked by R19/R21/R25/R26.
+Remaining statistics/staging-image work is tracked by R25/R26, and version/recorder limits by R27.
 Remaining bounded expansions are listed in [follow-ups](follow-ups.md).

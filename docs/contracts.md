@@ -56,7 +56,7 @@ no-op. Guard-disabled builds retain these lifetime preconditions.
 | SpecializationConstants and compute/graphics conversions | Constants own map entries and bytes. Vulkan descriptors borrow them. Rebuild after copy/move/assignment; mutation can reallocate. Graphics conversion also refreshes stage/state caches. Serialize conversions on the same builder. |
 | PipelineLayoutInfo::info(), descriptor writes/pool info | Pointer fields borrow their owning builder arrays. Use immediately for creation/update; do not retain across owner mutation/movement/destruction. Descriptor writes own their arrays but not the referenced Vulkan resources. |
 | VkBufferCreateInfo inputs / BufferBase metadata | Pointer-bearing creation inputs are consumed synchronously. Buffer retains scalar metadata, not pNext or queue-family pointers. |
-| SharingInfo and image fullInfo() | SharingInfo owns queue-family indices. Image creation consumes them synchronously. Until the R21 ownership extraction, fullInfo() queue-family pointers remain borrowed: keep SharingInfo alive for later pointer-bearing fullInfo() use. |
+| SharingInfo and image fullInfo() | SharingInfo owns its indices; image configuration snapshots them into immutable owned storage shared by metadata copies/moves. fullInfo() borrows this snapshot for the owner/view lifetime. |
 | SPIRVModule::code(), shader input | Module owns code bytes. Shader creation/reflection consumes them synchronously; Shader does not retain the input module. A code span still borrows its module. |
 | Instance application/engine names | Use null-terminated strings valid through instance construction. A string_view alone does not guarantee null termination. |
 | Validation Message / SPIR-V message text | Name/text/source views borrow callback payloads for the callback duration only. Copy strings to retain them. |
@@ -161,10 +161,33 @@ already consistent behavior:
 
 | Task | Remaining contract work |
 | --- | --- |
-| R21 | Make image metadata/view ownership boundaries and queue-family storage explicit across moves. |
 | R25 | Replace the explicit unsupported detailed-statistics error with documented values. |
 | R26 | Finish supported linear staging-image capability checks, mapping and row-pitch access. |
 
 Raw Vulkan structs and entry points remain an escape hatch; callers still obey
 Vulkan validity, feature and external-synchronization requirements. The wrappers
 are not a replacement for validation-layer or presentation/hardware testing.
+
+## Image components
+
+Image.hpp remains the compatibility umbrella. [Header responsibilities](header-structure.md)
+map metadata, configuration, allocation ownership and views to focused headers.
+ImageInterface metadata owns an immutable snapshot of concurrent queue-family
+indices. Metadata copies and moves share this snapshot, so fullInfo() pointers
+remain valid while the corresponding metadata owner lives; changing/destroying
+an owner invalidates its returned view contract. This sharing owns only host
+metadata and does not share or extend Vulkan image/allocation lifetime.
+
+Allocated Image objects remain move-only. Move or reassign an image only when
+no view/child refers to it and GPU use is complete. A view now retains a diagnostic
+StrongReference to ImageInterface and separately borrows its device. It owns the
+VkImageView, not its VkImage. Move views only without dependent framebuffers or
+other retained references. Guard-enabled builds diagnose a view outliving its
+image. Guard-disabled builds retain these same lifetime preconditions.
+
+SwapChainImage and NonOwingImage borrow handles; NonOwningImage is a compatible
+spelling alias for the existing NonOwingImage class. Borrowed objects never free
+images. Recreating/destroying a swapchain invalidates its borrowed images/views;
+no swapchain ownership is transferred. Complete subresource ranges preserve
+color, depth and stencil aspect metadata; this does not add a rendered-stencil
+workflow claim. StagingImage's mapping completion remains R26.

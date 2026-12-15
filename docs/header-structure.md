@@ -17,3 +17,19 @@ the focused pipeline headers includes the umbrella.
 
 See [contracts](contracts.md) for synchronization and view invalidation rules.
 The extraction preserves names, defaults, handle access and the shared runtime ABI.
+
+## Image components
+
+Image.hpp also remains a compatibility umbrella. The dependency direction is
+metadata -> type/configuration or allocation -> concrete owned/borrowed image
+and view interfaces; focused headers never include the umbrella.
+
+| Header | Responsibility |
+| --- | --- |
+| ImageMetadata.hpp | Scalar metadata, format channel helpers and complete aspect ranges. Owns immutable queue-family snapshots shared across metadata copies/moves. |
+| ImageTypes.hpp | Dimension, pixel/aspect and array constraints; validated common image configuration and typed interfaces. |
+| ImageAllocation.hpp | AllocatedImage owns the allocation; NonOwingImage/NonOwningImage borrows a raw handle. |
+| ImageView.hpp | Typed view configuration, VkImageView ownership and diagnostic image/device references. |
+| ImageOwned.hpp | Concrete typed Image composition with allocation ownership. |
+| SwapChainImage.hpp | Swapchain-owned handles with typed metadata; only SwapChain constructs these wrappers. |
+| StagingImage.hpp | Linear staging-image composition; mapping/capability completion is R26. |

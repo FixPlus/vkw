@@ -39,8 +39,9 @@ public:
  * dangling references.
  *
  * @macro VKW_ENABLE_REFERENCE_GUARD
- * is used to enable reference counter. When disabled, both
- * ReferenceGuard and StrongReference<> are empty
+ * is used to enable reference counting. When disabled,
+ * count diagnostics are disabled. StrongReference<> still stores its borrowed
+ * target; disabling checks does not change lifetime requirements.
  *
  */
 #ifdef VKW_ENABLE_REFERENCE_GUARD
