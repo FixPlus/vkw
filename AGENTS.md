@@ -241,6 +241,144 @@ cp -R build/nix-windows/. build/windows-package/
 The copy is under `$REPO_ROOT/build/windows-package` in WSL, or
 `$env:REPO_ROOT\build\windows-package` in PowerShell.
 
+## Nix packaging and consumption
+
+- `flake.nix` exposes `packages.<system>.vkw` (also `default`),
+  `devShells.<system>.default`, installed-consumer checks, and `overlays.default`.
+  The systems `x86_64-linux` and `aarch64-linux` describe CPU/OS combinations;
+  they are not separate Linux distributions.
+- To consume vkw from another flake, use the input URL
+  `git+https://github.com/FixPlus/vkw` and add
+  `inputs.vkw.packages.${system}.vkw` to the application's `buildInputs`, or use
+  the overlay. Nix 2.27+ and Git are required for automatic submodule fetching.
+- The Linux package accepts `enableExceptions`, `enableReferenceGuard`, and
+  `enableTests` through `.override`. Tests default to enabled. The development
+  shell supplies dependencies; pass matching `VKW_ENABLE_*` CMake options when
+  developing non-default configurations.
+- Nixpkgs is pinned to a full revision in `flake.nix`, including Boost 1.91 and
+  compatible Vulkan tools. Keep `flake.lock` for reproducible builds and update
+  the URL revision and lock together when changing dependencies.
+- Linux packages contain the runtime, public/generated headers, and the
+  `vkw::vkwrt` CMake export. Their dependencies live in `/nix/store`; distribute
+  the store closure or use a binary cache. Copying `result/lib` alone does not
+  create a portable system package or a `.deb`/`.rpm`.
+- Applications using a host GPU still need a compatible host driver/ICD.
+  Verify graphics integration separately on non-NixOS distributions. The
+  Vulkan loader is in the Nix dependency closure; `postFixup` adds its RPATH
+  because `dlopen("libvulkan.so.1")` is invisible to automatic ELF dependency
+  discovery. The package check sets `LD_LIBRARY_PATH` before that fixup runs.
+
+## Windows toolchain and native MSVC notes
+
+The cross-build uses native Linux `clang-cl`, `lld-link`, and LLVM tools with
+Microsoft's SDK/STL/CRT from the pinned Nixpkgs `windows.sdk`/`xwin` recipe.
+`nix/windows-msvc.nix` configures the project's toolchain and dependencies
+explicitly; see the [Nixpkgs MSVC cross-stdenv tracking issue](https://github.com/NixOS/nixpkgs/issues/429679).
+Clang targets the MSVC ABI; it does not execute Microsoft's `cl.exe`, and Nix
+itself does not need to run on Windows. Windows ARM64 and Debug cross-builds
+are not exposed.
+
+The license opt-in enables Nixpkgs' `microsoftVisualStudioLicenseAccepted`.
+Without the opt-in and `--impure`, Windows outputs are omitted; pure Linux
+builds do not fetch or accept the Microsoft SDK. The permitted unfree packages
+are scoped to the SDK fetch. The terms are linked in the README.
+
+SPIRV-Tools is rebuilt for Windows with the same compiler/CRT and linked
+statically into `vkwrt.dll`. Boost, Vulkan-Headers, and VMA contribute only
+platform-independent headers. Linux object libraries are never linked into
+Windows artifacts. Linux ELF fixup/strip hooks are disabled for target binaries;
+LLD uses `/Brepro` for deterministic PE output.
+
+For a native MSVC build, set `BOOST_ROOT` to a Boost 1.91+ installation and
+`VULKAN_SDK` to the SDK, then run from the checkout in a developer shell:
+
+```powershell
+cmake -S . -B build/msvc -G "Visual Studio 17 2022" -A x64 `
+  -DBoost_ROOT="$env:BOOST_ROOT" -DBUILD_TESTING=OFF
+cmake --build build/msvc --config Release
+cmake --install build/msvc --config Release --prefix "$env:REPO_ROOT/build/package-msvc"
+```
+
+Initialize `REPO_ROOT` as described above. For tests, provide GoogleTest and
+reconfigure with `BUILD_TESTING=ON`; add `-C Release` to CTest commands for a
+Visual Studio build. The SDK's SPIRV-Tools libraries must match the architecture
+and CRT configuration. Native CMake defaults to `/MD` for Release and `/MDd`
+for Debug; match all dependencies if overriding `CMAKE_MSVC_RUNTIME_LIBRARY`.
+Build/install Debug separately from Release. End users need the matching
+Microsoft Visual C++ Redistributable.
+
+## CMake dependency and export details
+
+- Vulkan-Headers' CMake config is preferred, allowing a header-only Vulkan
+  installation at build time. LunarG SDKs fall back to `FindVulkan`.
+- Public targets carry include paths, C++20 requirements, platform definitions,
+  and dependency targets. Disabled `VKW_ENABLE_*` options leave their
+  preprocessor definitions unset. Installed consumers should use
+  `find_package(vkw CONFIG REQUIRED)` and link `vkw::vkwrt`.
+- SPIRV-Tools' exported targets are preferred. SDKs without discoverable configs
+  use individually located Release/Debug libraries. VMA's public header is
+  installed to match the implementation built into `vkwrt`.
+- GoogleTest links privately to the unit-test executable. It is not fetched at
+  configure time and is not required by consumers of the installed library.
+  [`gtest_discover_tests`](https://cmake.org/cmake/help/latest/module/GoogleTest.html)
+  uses `DISCOVERY_MODE PRE_TEST` to avoid executing target binaries during a
+  cross-build.
+
+For dependencies split across prefixes, these cache variables locate generator
+inputs and headers:
+
+| Variable | Value |
+| --- | --- |
+| `VULKAN_REGISTRY_LOCATION` | Directory containing Vulkan-Headers' `vk.xml`. |
+| `VULKAN_LAYER_DESC_LOCATION` | Vulkan layer JSON directory; include `VkLayer_khronos_validation.json` when using `Validation.hpp`. |
+| `VKW_VMA_INCLUDE_DIR` | Directory containing `vk_mem_alloc.h`. |
+
+The flake supplies registry/layer paths explicitly; a LunarG SDK remains the
+default for ordinary Windows builds. Generators depend on their XML/JSON inputs
+and write through a CMake runner instead of shell redirection. Layer ordering
+is deterministic. Core/constructor generators combine the split
+base/compute/graphics records in newer Vulkan registries. The installed config
+requires Vulkan headers at least as new as those used to generate declarations.
+
+Potential platform work: make Xlib/XCB/Wayland selection explicit. Linux
+currently enables both Xlib and XCB, while `Surface.hpp` uses an `#elif` chain
+and therefore exposes only the Xlib constructor in that configuration. The
+runtime implements Windows/Linux loaders; macOS needs a loader implementation
+and platform support before adding a Darwin flake output.
+
+## Test-driver capabilities and verification scope
+
+The pinned SwiftShader source is revision
+`3d536c0fc62b1cdea0f78c3c38d79be559855b88` (Nixpkgs version `2025-10-15`).
+[SwiftShader](https://github.com/google/swiftshader) implements Vulkan 1.3 on the
+CPU, including real shader execution. Linux and Windows tests use that same
+source revision. Select it with the loader's
+[`VK_DRIVER_FILES` override](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderDriverInterface.md#overriding-the-default-driver-discovery);
+Windows executables require a Windows DLL and manifest, rather than a Linux
+`.so`. Keep manifests pointing to their matching libraries and reconfigure
+CMake's cached driver path when changing installations.
+
+Future shader/image tests can use SwiftShader without GPU access, but must
+request its supported capabilities. Hardware-specific features, presentation,
+and host graphics integration need separate coverage. For targeted API failure
+injection, `vkw::VulkanLibraryLoader` can supply fake entry points directly.
+[Khronos' mock ICD](https://github.com/KhronosGroup/Vulkan-Tools/tree/main/icd)
+is another option for testing API behavior without shader execution.
+
+Previously verified in this workspace:
+
+- Linux x86-64 Nix checks, unit tests, and installed-consumer tests in both
+  default and exceptions-disabled/reference-guard-enabled configurations.
+- A Nix development-shell build with examples, and development-build CTest.
+- The Windows MSVC-ABI cross-build, installed-consumer cross-link, and unit
+  tests with bundled SwiftShader through WSL interop and native Windows CTest.
+- MSVC 19.44 compilation and execution of an installed consumer linked to the
+  cross-built runtime/import library.
+- ARM64 output evaluation only; ARM64 binaries have not been built or run.
+
+The current unit suite covers loader initialization and a device buffer
+fill/readback. It does not yet verify shader or rendered-image results.
+
 ## Source-control and line-ending hygiene
 
 - Preserve `flake.lock`; change the Nixpkgs revision and regenerate the lock
