@@ -142,7 +142,7 @@ public:
     return m_resolveAttachments;
   }
 
-  std::optional<VkAttachmentReference> depthAttachment() const noexcept {
+  const std::optional<VkAttachmentReference> &depthAttachment() const noexcept {
     return m_depthAttachment;
   }
   std::span<const uint32_t> preserveAttachments() const noexcept {
@@ -322,6 +322,10 @@ public:
     return std::ranges::subrange(m_attachments.begin(), m_attachments.end());
   }
 
+  // The returned view borrows this object's storage. Rebuild it after any
+  // copy/move/assignment. A call to get(), mutation, assignment, move, or
+  // destruction invalidates previously returned views. Concurrent get() calls
+  // require external synchronization because they rebuild the subpass cache.
   [[nodiscard]] VkRenderPassCreateInfo
   get() const &noexcept(ExceptionsDisabled) {
     // Create info structure is filled from scratch each time to fill-in valid
