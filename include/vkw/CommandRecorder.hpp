@@ -15,7 +15,7 @@ namespace vkw {
 class BasicRecorder {
 public:
   BasicRecorder(CommandBuffer &buffer)
-      : m_symbols(&buffer.parent().parent().core<1, 0>()), m_buffer(buffer){};
+      : m_symbols(&buffer.parent().parent().core<1, 0>()), m_buffer(buffer) {};
   BasicRecorder(BasicRecorder &&) noexcept = default;
   BasicRecorder &operator=(BasicRecorder &&) noexcept = default;
   BasicRecorder(const BasicRecorder &) = delete;
@@ -26,9 +26,11 @@ public:
   template <forward_range_of<const SecondaryCommandBuffer> T>
   void executeCommands(T const &commands) noexcept(ExceptionsDisabled) {
     cntr::vector<VkCommandBuffer, 5> rawBufs;
-    auto subrange = ranges::make_subrange<const SecondaryCommandBuffer>(commands);
+    auto subrange =
+        ranges::make_subrange<const SecondaryCommandBuffer>(commands);
     using Subrange = decltype(subrange);
-    std::transform(subrange.begin(), subrange.end(), std::back_inserter(rawBufs),
+    std::transform(subrange.begin(), subrange.end(),
+                   std::back_inserter(rawBufs),
                    [](auto const &command) -> VkCommandBuffer {
                      return Subrange::get(command);
                    });
@@ -98,7 +100,7 @@ protected:
 
 class DescriptorRecorder : public BasicRecorder {
 public:
-  DescriptorRecorder(CommandBuffer &buffer) : BasicRecorder(buffer){};
+  DescriptorRecorder(CommandBuffer &buffer) : BasicRecorder(buffer) {};
 
   /** Binding operations **/
 
@@ -276,9 +278,9 @@ private:
               buffer);
         else
           symbols->vkCmdEndRenderPass(buffer);
-      else
-        if (auto result = symbols->vkEndCommandBuffer(buffer); result != VK_SUCCESS)
-          irrecoverableError(VulkanError{result, __FILE__, __LINE__});
+      else if (auto result = symbols->vkEndCommandBuffer(buffer);
+               result != VK_SUCCESS)
+        irrecoverableError(VulkanError{result, __FILE__, __LINE__});
     }
     DeviceCore<1, 0> const *symbols;
     bool isSecondary;
@@ -415,7 +417,8 @@ private:
   struct RecordEnder {
     void operator()(PrimaryCommandBuffer *buffer) noexcept {
       if (buffer)
-        if (auto result = symbols->vkEndCommandBuffer(*buffer); result != VK_SUCCESS)
+        if (auto result = symbols->vkEndCommandBuffer(*buffer);
+            result != VK_SUCCESS)
           irrecoverableError(VulkanError{result, __FILE__, __LINE__});
     }
     DeviceCore<1, 0> const *symbols;

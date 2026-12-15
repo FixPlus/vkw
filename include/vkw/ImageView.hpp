@@ -1,8 +1,8 @@
 #ifndef VKW_IMAGEVIEW_HPP
 #define VKW_IMAGEVIEW_HPP
 
-#include <vkw/ImageTypes.hpp>
 #include <vkw/Device.hpp>
+#include <vkw/ImageTypes.hpp>
 
 #include <memory>
 
@@ -21,11 +21,11 @@ public:
   VkFormat format() const noexcept { return m_createInfo.format; };
 
 protected:
-  explicit ImageViewBase(ImageInterface const *image = nullptr,
-                         VkFormat format = VK_FORMAT_MAX_ENUM,
-                         uint32_t baseMipLevel = 0, uint32_t levelCount = 1,
-                         VkComponentMapping componentMapping = {},
-                         VkImageViewCreateFlags flags = 0) noexcept(ExceptionsDisabled)
+  explicit ImageViewBase(
+      ImageInterface const *image = nullptr,
+      VkFormat format = VK_FORMAT_MAX_ENUM, uint32_t baseMipLevel = 0,
+      uint32_t levelCount = 1, VkComponentMapping componentMapping = {},
+      VkImageViewCreateFlags flags = 0) noexcept(ExceptionsDisabled)
       : m_image(requireImage(image)) {
     m_createInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     m_createInfo.pNext = nullptr;
@@ -37,9 +37,12 @@ protected:
     m_createInfo.format = format;
   }
   VkImageViewCreateInfo m_createInfo{};
+
 private:
-  static const ImageInterface &requireImage(const ImageInterface *image) noexcept(ExceptionsDisabled) {
-    if (!image) postError(LogicError("Image view requires an image"));
+  static const ImageInterface &
+  requireImage(const ImageInterface *image) noexcept(ExceptionsDisabled) {
+    if (!image)
+      postError(LogicError("Image view requires an image"));
     return *image;
   }
   StrongReference<const ImageInterface> m_image;
@@ -86,7 +89,8 @@ protected:
       if (!ImageInterface::isDepthFormat(format) || format == VK_FORMAT_S8_UINT)
         postError(LogicError("Depth view requires a depth format"));
     } else {
-      if (format != VK_FORMAT_D16_UNORM_S8_UINT && format != VK_FORMAT_D24_UNORM_S8_UINT &&
+      if (format != VK_FORMAT_D16_UNORM_S8_UINT &&
+          format != VK_FORMAT_D24_UNORM_S8_UINT &&
           format != VK_FORMAT_D32_SFLOAT_S8_UINT)
         postError(LogicError("Depth/stencil view requires both aspects"));
     }
@@ -121,7 +125,8 @@ protected:
 class ImageViewSubRange : virtual public ImageViewBase {
 protected:
   ImageViewSubRange(unsigned baseLayer, unsigned layerCount,
-                    unsigned baseMipLevel, unsigned mipLevelCount) noexcept(ExceptionsDisabled) {
+                    unsigned baseMipLevel,
+                    unsigned mipLevelCount) noexcept(ExceptionsDisabled) {
     if (!layerCount || !mipLevelCount)
       postError(LogicError("Image view range counts must be nonzero"));
     m_createInfo.subresourceRange.baseArrayLayer = baseLayer;

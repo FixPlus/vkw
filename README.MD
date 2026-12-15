@@ -18,6 +18,7 @@ contracts.
 
 See [verification and release gates](docs/verification.md) for enforced CI,
 platform distinctions and local negative controls.
+See [incremental code quality](docs/code-quality.md) for the pinned formatting gate.
 
 ## Build
 

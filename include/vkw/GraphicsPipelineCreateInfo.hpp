@@ -2,11 +2,11 @@
 #define VKW_GRAPHICSPIPELINECREATEINFO_HPP
 
 #include <vkw/PipelineLayout.hpp>
-#include <vkw/SpecializationConstants.hpp>
 #include <vkw/PipelineState.hpp>
-#include <vkw/VertexInputState.hpp>
 #include <vkw/RenderPass.hpp>
 #include <vkw/Shader.hpp>
+#include <vkw/SpecializationConstants.hpp>
+#include <vkw/VertexInputState.hpp>
 
 #include <algorithm>
 #include <functional>
@@ -17,7 +17,8 @@
 
 namespace vkw {
 
-// Owns shader views, specialization bytes and fixed-state arrays; layout, shaders, pass and vertex input are borrowed.
+// Owns shader views, specialization bytes and fixed-state arrays; layout,
+// shaders, pass and vertex input are borrowed.
 /**
  *
  * @class GraphicsPipelineCreateInfo
@@ -68,9 +69,9 @@ public:
   }
 
   template <typename Stage>
-  GraphicsPipelineCreateInfo &
-  addShader(Stage const &shader, SpecializationConstants const &constants = {},
-            VkPipelineShaderStageCreateFlags flags = 0) noexcept(ExceptionsDisabled) {
+  GraphicsPipelineCreateInfo &addShader(
+      Stage const &shader, SpecializationConstants const &constants = {},
+      VkPipelineShaderStageCreateFlags flags = 0) noexcept(ExceptionsDisabled) {
     auto &shaderInfo = m_getStage<Stage>(m_shaders);
     if (shaderInfo.has_value()) {
       VkShaderModule module = shaderInfo->first.get();
@@ -122,7 +123,8 @@ public:
     return *this;
   }
 
-  GraphicsPipelineCreateInfo &addDynamicState(VkDynamicState state) noexcept(ExceptionsDisabled) {
+  GraphicsPipelineCreateInfo &
+  addDynamicState(VkDynamicState state) noexcept(ExceptionsDisabled) {
     if (std::find(m_dynStates.begin(), m_dynStates.end(), state) ==
         m_dynStates.end()) {
       m_dynStates.emplace_back(state);
@@ -206,8 +208,8 @@ public:
     createInfo.pTessellationState =
         nullptr; // TODO: implement tesselation shader support
     createInfo.pVertexInputState =
-        &(m_vertexInputStateCreateInfo.get().
-          operator const VkPipelineVertexInputStateCreateInfo &());
+        &(m_vertexInputStateCreateInfo.get()
+              .operator const VkPipelineVertexInputStateCreateInfo &());
     auto applySpecConstants = [this](auto &&shader) {
       if (!shader)
         return;
@@ -218,7 +220,8 @@ public:
             return stage.module == shadMod;
           });
       assert(foundInfo != m_shaderStages.end());
-      foundInfo->pSpecializationInfo = constants.empty() ? nullptr : &constants.get();
+      foundInfo->pSpecializationInfo =
+          constants.empty() ? nullptr : &constants.get();
     };
     std::apply([&](auto &&...shaders) { (applySpecConstants(shaders), ...); },
                m_shaders);

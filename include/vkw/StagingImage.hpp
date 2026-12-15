@@ -1,8 +1,8 @@
 #ifndef VKW_STAGINGIMAGE_HPP
 #define VKW_STAGINGIMAGE_HPP
 
-#include <vkw/ImageTypes.hpp>
 #include <vkw/ImageAllocation.hpp>
+#include <vkw/ImageTypes.hpp>
 
 #include <span>
 

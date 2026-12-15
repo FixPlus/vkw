@@ -4,8 +4,8 @@
 #include <vkw/Vulkan.hpp>
 
 #include <memory>
-#include <vector>
 #include <utility>
+#include <vector>
 
 namespace vkw {
 
@@ -25,7 +25,8 @@ public:
       : ReferenceGuard(std::move(another)), m_createInfo(another.m_createInfo),
         m_queueFamilies(another.m_queueFamilies) {}
   ImageInterface &operator=(ImageInterface &&another) noexcept {
-    if (this == &another) return *this;
+    if (this == &another)
+      return *this;
     ReferenceGuard::operator=(std::move(another));
     m_createInfo = another.m_createInfo;
     // Metadata can be a repeated virtual base during assignment. Share an
@@ -50,8 +51,10 @@ public:
     ret.levelCount = m_createInfo.mipLevels;
     ret.aspectMask = isDepthFormat(format()) ? VK_IMAGE_ASPECT_DEPTH_BIT
                                              : VK_IMAGE_ASPECT_COLOR_BIT;
-    if (format() == VK_FORMAT_S8_UINT) ret.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
-    if (format() == VK_FORMAT_D16_UNORM_S8_UINT || format() == VK_FORMAT_D24_UNORM_S8_UINT ||
+    if (format() == VK_FORMAT_S8_UINT)
+      ret.aspectMask = VK_IMAGE_ASPECT_STENCIL_BIT;
+    if (format() == VK_FORMAT_D16_UNORM_S8_UINT ||
+        format() == VK_FORMAT_D24_UNORM_S8_UINT ||
         format() == VK_FORMAT_D32_SFLOAT_S8_UINT)
       ret.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
     ret.baseArrayLayer = 0;

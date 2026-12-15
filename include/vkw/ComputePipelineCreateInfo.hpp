@@ -2,8 +2,8 @@
 #define VKW_COMPUTEPIPELINECREATEINFO_HPP
 
 #include <vkw/PipelineLayout.hpp>
-#include <vkw/SpecializationConstants.hpp>
 #include <vkw/Shader.hpp>
+#include <vkw/SpecializationConstants.hpp>
 
 #include <utility>
 
@@ -23,9 +23,9 @@ namespace vkw {
 // owned; converted pointers remain borrowed views of this builder.
 class ComputePipelineCreateInfo {
 public:
-  ComputePipelineCreateInfo(PipelineLayout const &layout,
-                            ComputeShader const &shader,
-                            SpecializationConstants constants = {}) noexcept(ExceptionsDisabled)
+  ComputePipelineCreateInfo(
+      PipelineLayout const &layout, ComputeShader const &shader,
+      SpecializationConstants constants = {}) noexcept(ExceptionsDisabled)
       : m_layout(layout), m_shader(shader), m_constants(std::move(constants)) {}
 
   operator VkComputePipelineCreateInfo() const noexcept {

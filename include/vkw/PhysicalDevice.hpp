@@ -451,11 +451,10 @@ private:
     instance.core<1, 0>().vkGetPhysicalDeviceQueueFamilyProperties(
         m_physicalDevice, &queueFamilyCount, rawQueueProps.data());
     unsigned indexAcc = 0;
-    std::transform(rawQueueProps.begin(), rawQueueProps.end(),
-                   std::back_inserter(m_queueFamilyProperties),
-                   [&indexAcc](auto rawProp) {
-                     return QueueFamily{rawProp, indexAcc++};
-                   });
+    std::transform(
+        rawQueueProps.begin(), rawQueueProps.end(),
+        std::back_inserter(m_queueFamilyProperties),
+        [&indexAcc](auto rawProp) { return QueueFamily{rawProp, indexAcc++}; });
 
     // Get list of supported extensions
     uint32_t extCount = 0;

@@ -17,14 +17,19 @@ struct HostStorage {
 // records the original malloc pointer and requested (rather than padded) size.
 // Storage is injectable for deterministic failure tests; no public ABI changes.
 template <typename Storage = HostStorage> class HostAllocation {
-  struct Header { void *base; size_t size; };
+  struct Header {
+    void *base;
+    size_t size;
+  };
+
 public:
   static void *allocate(size_t size, size_t alignment) noexcept {
     if (!size || !alignment || (alignment & (alignment - 1)))
       return nullptr;
     alignment = (std::max)(alignment, alignof(Header));
     const auto overhead = sizeof(Header) + alignment - 1;
-    if (overhead < alignment || size > (std::numeric_limits<size_t>::max)() - overhead)
+    if (overhead < alignment ||
+        size > (std::numeric_limits<size_t>::max)() - overhead)
       return nullptr;
     void *base = Storage::allocate(size + overhead);
     if (!base)
@@ -41,7 +46,8 @@ public:
       Storage::release((static_cast<Header *>(memory) - 1)->base);
   }
 
-  static void *reallocate(void *original, size_t size, size_t alignment) noexcept {
+  static void *reallocate(void *original, size_t size,
+                          size_t alignment) noexcept {
     if (!size) {
       release(original);
       return nullptr;
