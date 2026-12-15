@@ -1,8 +1,8 @@
 #ifndef VKW_IMAGEALLOCATION_HPP
 #define VKW_IMAGEALLOCATION_HPP
 
-#include <vkw/ImageMetadata.hpp>
 #include <vkw/Allocation.hpp>
+#include <vkw/ImageMetadata.hpp>
 
 #include <memory>
 

@@ -1,9 +1,8 @@
 #ifndef VKW_SWAPCHAINIMAGE_HPP
 #define VKW_SWAPCHAINIMAGE_HPP
 
-#include <vkw/ImageTypes.hpp>
 #include <vkw/ImageAllocation.hpp>
-
+#include <vkw/ImageTypes.hpp>
 
 namespace vkw {
 
@@ -15,8 +14,8 @@ private:
   SwapChainImage(VkImage swapChainImage, VkFormat surfaceFormat, uint32_t width,
                  uint32_t height, uint32_t layers,
                  VkImageUsageFlags usage) noexcept(ExceptionsDisabled)
-      : ImageInterface(), BasicImage<COLOR, I2D, ARRAY>(surfaceFormat, width,
-                                                        height, 1, layers),
+      : ImageInterface(),
+        BasicImage<COLOR, I2D, ARRAY>(surfaceFormat, width, height, 1, layers),
         NonOwingImage(swapChainImage) {
     m_createInfo.samples = VK_SAMPLE_COUNT_1_BIT;
     m_createInfo.mipLevels = 1;

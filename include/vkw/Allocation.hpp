@@ -7,8 +7,8 @@
 #include <vkw/Runtime.h>
 
 #include <span>
-#include <variant>
 #include <type_traits>
+#include <variant>
 
 namespace vkw {
 
@@ -45,10 +45,11 @@ struct DetailedAllocationStatistics {
 };
 
 // Allocator outlives every allocation it creates. Its device reference is a
-// lifetime diagnostic, not ownership. See docs/contracts.md for synchronization.
+// lifetime diagnostic, not ownership. See docs/contracts.md for
+// synchronization.
 class DeviceAllocator {
 public:
-  DeviceAllocator(Device &device) noexcept : m_device(device){};
+  DeviceAllocator(Device &device) noexcept : m_device(device) {};
 
   Device &parent() const noexcept { return m_device; }
 
@@ -192,7 +193,7 @@ private:
     bool mustUnmap = false;
   };
   std::unique_ptr<VmaAllocation_T, AllocDeleter> m_allocation{nullptr,
-                                                           AllocDeleter{}};
+                                                              AllocDeleter{}};
   VmaAllocationInfo m_allocInfo{};
 };
 

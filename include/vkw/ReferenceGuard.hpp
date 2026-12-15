@@ -13,7 +13,7 @@ class ReferenceGuardError final : public Error {
 public:
   explicit ReferenceGuardError(unsigned strongReferenceLeft)
       : Error(std::string("Number of strong references left: ")
-                  .append(std::to_string(strongReferenceLeft))){};
+                  .append(std::to_string(strongReferenceLeft))) {};
   std::string_view codeString() const noexcept override {
     return "Reference guard error";
   }
@@ -184,7 +184,8 @@ public:
 
 private:
   // A moved-from reference is inactive. It may be destroyed or reassigned;
-  // copying/moving it preserves inactivity. Do not dereference it until rebound.
+  // copying/moving it preserves inactivity. Do not dereference it until
+  // rebound.
   bool m_moved_out = false;
 };
 #else

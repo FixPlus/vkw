@@ -31,7 +31,7 @@ public:
   using TypeTraits = VulkanTypeTraits<VkDevice>;
 
   DeviceDestructor(Instance const &creator) noexcept(ExceptionsDisabled)
-      : m_creator(creator){};
+      : m_creator(creator) {};
 
   void operator()(VkDevice handle) noexcept {
     std::invoke(TypeTraits::getDestructor(m_creator.get()), handle,
@@ -113,7 +113,8 @@ public:
 
   const VkDeviceCreateInfo &info() const noexcept(ExceptionsDisabled) {
     for (auto &queue : m_queueCreateInfo) {
-      const auto &family = *(m_ph_device.queueFamilies().begin() + queue.queueFamilyIndex);
+      const auto &family =
+          *(m_ph_device.queueFamilies().begin() + queue.queueFamilyIndex);
       queue.pQueuePriorities = family.queuePrioritiesRaw();
     }
     m_createInfo.pQueueCreateInfos = m_queueCreateInfo.data();

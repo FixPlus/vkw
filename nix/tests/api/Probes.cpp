@@ -1,9 +1,9 @@
 #define STRINGIFY(value) 91
+#include <array>
 #include <vkw/CommandRecorder.hpp>
 #include <vkw/Queue.hpp>
 #include <vkw/StagingBuffer.hpp>
 #include <vkw/UniformBuffer.hpp>
-#include <array>
 
 static_assert(STRINGIFY(application_macro) == 91);
 #undef STRINGIFY
@@ -11,38 +11,50 @@ static_assert(STRINGIFY(application_macro) == 91);
 #error Public headers leaked a private layer-map macro
 #endif
 
-template <typename T> concept BufferPayload = requires { typename vkw::Buffer<T>; };
+template <typename T>
+concept BufferPayload = requires { typename vkw::Buffer<T>; };
 static_assert(BufferPayload<uint32_t>);
 static_assert(!BufferPayload<std::string>);
 static_assert(!std::is_copy_constructible_v<vkw::CompiledInstanceCreateInfo>);
 static_assert(!std::is_move_constructible_v<vkw::CompiledInstanceCreateInfo>);
 static_assert(!noexcept(vkw::LogicError("allocation may fail")));
-static_assert(noexcept(std::declval<vkw::GraphicsPipelineCreateInfo &>().addDynamicState(VK_DYNAMIC_STATE_VIEWPORT)) == vkw::ExceptionsDisabled);
+static_assert(noexcept(std::declval<vkw::GraphicsPipelineCreateInfo &>()
+                           .addDynamicState(VK_DYNAMIC_STATE_VIEWPORT)) ==
+              vkw::ExceptionsDisabled);
 
-struct Vertex : vkw::AttributeBase<vkw::VertexAttributeType::VEC2F> { float xy[2]; };
+struct Vertex : vkw::AttributeBase<vkw::VertexAttributeType::VEC2F> {
+  float xy[2];
+};
 static_assert(vkw::AttributeArray<Vertex>);
-static_assert(vkw::forward_range_of<std::array<std::reference_wrapper<const vkw::SecondaryCommandBuffer>, 1>, const vkw::SecondaryCommandBuffer>);
+static_assert(vkw::forward_range_of<
+              std::array<
+                  std::reference_wrapper<const vkw::SecondaryCommandBuffer>, 1>,
+              const vkw::SecondaryCommandBuffer>);
 
 // Concrete definitions force template bodies to compile; this object target is
 // deliberately never executed, including during Windows cross-compilation.
 void bufferAndImageApis(vkw::Device &device, vkw::DeviceAllocator &allocator) {
   vkw::AllocationCreateInfo allocation{.usage = VMA_MEMORY_USAGE_AUTO};
-  vkw::Buffer<unsigned> buffer(allocator, 16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, allocation);
+  vkw::Buffer<unsigned> buffer(allocator, 16, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                               allocation);
   (void)buffer.mapped();
   vkw::StagingBuffer<unsigned> staging(allocator, 16);
   vkw::UniformBuffer<unsigned> uniform(allocator, allocation);
   vkw::StorageBuffer<unsigned> storage(allocator, allocation);
   vkw::VertexBuffer<Vertex> vertices(allocator, 3, allocation);
   vkw::IndexBuffer<VK_INDEX_TYPE_UINT16> indices(allocator, 3, allocation);
-  vkw::Image<vkw::COLOR, vkw::I2D> image(allocator, allocation,
-      VK_FORMAT_R8G8B8A8_UNORM, 16, 16, 1, 1, 1, VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+  vkw::Image<vkw::COLOR, vkw::I2D> image(
+      allocator, allocation, VK_FORMAT_R8G8B8A8_UNORM, 16, 16, 1, 1, 1,
+      VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
   vkw::ImageView<vkw::COLOR, vkw::V2D> view(device, image, image.format());
-  vkw::Image<vkw::DEPTH, vkw::I2D> depth(allocator, allocation,
-      VK_FORMAT_D32_SFLOAT, 16, 16, 1, 1, 1, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT);
+  vkw::Image<vkw::DEPTH, vkw::I2D> depth(
+      allocator, allocation, VK_FORMAT_D32_SFLOAT, 16, 16, 1, 1, 1,
+      VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT);
   vkw::ImageView<vkw::DEPTH, vkw::V2D> depthView(device, depth, depth.format());
 }
 void pipelineApis(vkw::Device &device, vkw::PipelineLayout &layout,
-                  const vkw::VertexShader &vertex, const vkw::ComputeShader &compute) {
+                  const vkw::VertexShader &vertex,
+                  const vkw::ComputeShader &compute) {
   std::span<const vkw::DescriptorSetLayout> layouts;
   vkw::PipelineLayout rangeLayout(device, layouts);
   vkw::VertexInputStateCreateInfo<vkw::per_vertex<Vertex>> input;
@@ -56,8 +68,10 @@ void pipelineApis(vkw::Device &device, vkw::PipelineLayout &layout,
   vkw::ComputePipeline pipeline(device, info);
 }
 void descriptorAndCommandApis(vkw::PrimaryCommandBuffer &primary,
-    vkw::SecondaryCommandBuffer &secondary, vkw::PipelineLayout &layout,
-    vkw::DescriptorSet &set, vkw::Queue &queue, vkw::Fence &fence) {
+                              vkw::SecondaryCommandBuffer &secondary,
+                              vkw::PipelineLayout &layout,
+                              vkw::DescriptorSet &set, vkw::Queue &queue,
+                              vkw::Fence &fence) {
   vkw::DescriptorRecorder recorder(primary);
   std::array sets{std::ref(set)};
   recorder.bindDescriptorSets(layout, VK_PIPELINE_BIND_POINT_COMPUTE, sets, 0);
@@ -79,7 +93,8 @@ void enabledNativeSurfaces(const vkw::Instance &instance) {
   vkw::Surface xlib(instance, static_cast<Display *>(nullptr), Window{});
 #endif
 #ifdef VK_USE_PLATFORM_XCB_KHR
-  vkw::Surface xcb(instance, static_cast<xcb_connection_t *>(nullptr), xcb_window_t{});
+  vkw::Surface xcb(instance, static_cast<xcb_connection_t *>(nullptr),
+                   xcb_window_t{});
 #endif
 #ifdef VK_USE_PLATFORM_WIN32_KHR
   vkw::Surface win32(instance, HINSTANCE{}, HWND{});

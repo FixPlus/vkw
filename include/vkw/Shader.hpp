@@ -87,7 +87,7 @@ public:
   Shader(Device const &device, SPIRVModule const &module,
          VkShaderModuleCreateFlags flags = 0) noexcept(ExceptionsDisabled)
       : ShaderBase(device, ShaderBase::checkModule(module, STAGE), STAGE,
-                   flags){};
+                   flags) {};
 };
 
 using FragmentShader = Shader<VK_SHADER_STAGE_FRAGMENT_BIT>;

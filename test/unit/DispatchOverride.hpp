@@ -10,6 +10,7 @@ public:
   DispatchOverride(const DispatchOverride &) = delete;
   DispatchOverride &operator=(const DispatchOverride &) = delete;
   Function original;
+
 private:
   Function &slot;
 };

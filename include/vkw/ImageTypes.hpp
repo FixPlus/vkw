@@ -1,12 +1,12 @@
 #ifndef VKW_IMAGETYPES_HPP
 #define VKW_IMAGETYPES_HPP
 
-#include <vkw/ImageMetadata.hpp>
 #include <vkw/Allocation.hpp>
+#include <vkw/ImageMetadata.hpp>
 
 #include <memory>
-#include <vector>
 #include <type_traits>
+#include <vector>
 
 namespace vkw {
 
@@ -213,7 +213,9 @@ protected:
   ImageIPT(VkFormat format) noexcept(ExceptionsDisabled) {
     if (format == VK_FORMAT_UNDEFINED || format == VK_FORMAT_MAX_ENUM)
       postError(LogicError("Image format must be defined"));
-    if (format != VK_FORMAT_D16_UNORM_S8_UINT && format != VK_FORMAT_D24_UNORM_S8_UINT && format != VK_FORMAT_D32_SFLOAT_S8_UINT)
+    if (format != VK_FORMAT_D16_UNORM_S8_UINT &&
+        format != VK_FORMAT_D24_UNORM_S8_UINT &&
+        format != VK_FORMAT_D32_SFLOAT_S8_UINT)
       postError(LogicError("Depth/stencil image requires both aspects"));
     m_createInfo.format = format;
   }
@@ -226,9 +228,11 @@ public:
 
 template <> class ImageIT<I1D> : virtual public ImageInterface {
 public:
-  ImageIT(unsigned width, unsigned height = 0, unsigned depth = 0) noexcept(ExceptionsDisabled) {
+  ImageIT(unsigned width, unsigned height = 0,
+          unsigned depth = 0) noexcept(ExceptionsDisabled) {
     if (!width || height > 1 || depth > 1)
-      postError(LogicError("1D image requires nonzero width and unit height/depth"));
+      postError(
+          LogicError("1D image requires nonzero width and unit height/depth"));
     m_createInfo.imageType = ImageTypeVal<I1D>::value;
     m_createInfo.extent.width = width;
     m_createInfo.extent.height = 1;
@@ -240,9 +244,11 @@ public:
 
 template <> class ImageIT<I2D> : virtual public ImageInterface {
 public:
-  ImageIT(unsigned width, unsigned height, unsigned depth = 0) noexcept(ExceptionsDisabled) {
+  ImageIT(unsigned width, unsigned height,
+          unsigned depth = 0) noexcept(ExceptionsDisabled) {
     if (!width || !height || depth > 1)
-      postError(LogicError("2D image requires nonzero dimensions and unit depth"));
+      postError(
+          LogicError("2D image requires nonzero dimensions and unit depth"));
     m_createInfo.imageType = ImageTypeVal<I2D>::value;
     m_createInfo.extent.width = width;
     m_createInfo.extent.height = height;
@@ -256,7 +262,8 @@ public:
 
 template <> class ImageIT<I3D> : virtual public ImageInterface {
 public:
-  ImageIT(unsigned width, unsigned height, unsigned depth) noexcept(ExceptionsDisabled) {
+  ImageIT(unsigned width, unsigned height,
+          unsigned depth) noexcept(ExceptionsDisabled) {
     if (!width || !height || !depth)
       postError(LogicError("3D image dimensions must be nonzero"));
     m_createInfo.imageType = ImageTypeVal<I3D>::value;
@@ -292,10 +299,11 @@ public:
 
 class ImageRestInterface : virtual public ImageInterface {
 protected:
-  ImageRestInterface(VkSampleCountFlagBits samples, uint32_t mipLevels,
-                     VkImageUsageFlags usage, VkImageCreateFlags flags,
-                     VkImageLayout initialLayout, VkImageTiling tiling,
-                     SharingInfo const &sharingInfo) noexcept(ExceptionsDisabled) {
+  ImageRestInterface(
+      VkSampleCountFlagBits samples, uint32_t mipLevels,
+      VkImageUsageFlags usage, VkImageCreateFlags flags,
+      VkImageLayout initialLayout, VkImageTiling tiling,
+      SharingInfo const &sharingInfo) noexcept(ExceptionsDisabled) {
     if (!mipLevels)
       postError(LogicError("Image mip level count must be nonzero"));
     m_createInfo.usage = usage;
@@ -309,7 +317,8 @@ protected:
     m_createInfo.pQueueFamilyIndices = nullptr;
     if (sharingInfo.sharingMode() != VK_SHARING_MODE_EXCLUSIVE) {
       auto families = sharingInfo.queueFamilies();
-      m_queueFamilies = std::make_shared<const std::vector<uint32_t>>(families.begin(),families.end());
+      m_queueFamilies = std::make_shared<const std::vector<uint32_t>>(
+          families.begin(), families.end());
       m_createInfo.queueFamilyIndexCount = m_queueFamilies->size();
       m_createInfo.pQueueFamilyIndices = m_queueFamilies->data();
     }

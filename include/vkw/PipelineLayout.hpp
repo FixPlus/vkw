@@ -9,7 +9,8 @@
 
 namespace vkw {
 
-// Owns layout-handle and push-constant arrays; descriptor layouts are diagnostic borrows.
+// Owns layout-handle and push-constant arrays; descriptor layouts are
+// diagnostic borrows.
 /**
  *
  * @class PipelineLayoutInfo
@@ -37,11 +38,11 @@ public:
     auto layouts = ranges::make_subrange<const DescriptorSetLayout>(setLayouts);
     using Layouts = decltype(layouts);
     std::ranges::transform(layouts.begin(), layouts.end(),
-                          std::back_inserter(m_descriptorLayouts),
-                          [](auto const &layout) {
-                            return StrongReference<const DescriptorSetLayout>(
-                                Layouts::get(layout));
-                          });
+                           std::back_inserter(m_descriptorLayouts),
+                           [](auto const &layout) {
+                             return StrongReference<const DescriptorSetLayout>(
+                                 Layouts::get(layout));
+                           });
     m_initRaw();
   }
 
@@ -137,9 +138,8 @@ public:
       Device const &device, DescriptorSetLayout const &setLayout,
       std::span<const VkPushConstantRange> pushConstants = {},
       VkPipelineLayoutCreateFlags flags = 0) noexcept(ExceptionsDisabled)
-      : PipelineLayoutInfo(setLayout, pushConstants, flags), vk::PipelineLayout(
-                                                                 device,
-                                                                 info()) {}
+      : PipelineLayoutInfo(setLayout, pushConstants, flags),
+        vk::PipelineLayout(device, info()) {}
 
   bool operator==(PipelineLayout const &rhs) const noexcept {
     return PipelineLayoutInfo::operator==(rhs);

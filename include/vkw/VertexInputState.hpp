@@ -7,7 +7,8 @@
 
 namespace vkw {
 
-// Typed vertex input uses immutable static description arrays per template instantiation; base views borrow those arrays.
+// Typed vertex input uses immutable static description arrays per template
+// instantiation; base views borrow those arrays.
 /**
  *
  * @class VertexInputStateCreateInfoBase
@@ -100,7 +101,7 @@ public:
 
 private:
   NullVertexInputState() noexcept
-      : VertexInputStateCreateInfoBase(0, nullptr, 0, nullptr, 0){};
+      : VertexInputStateCreateInfoBase(0, nullptr, 0, nullptr, 0) {};
 };
 
 /**
@@ -120,14 +121,13 @@ private:
  */
 
 template <typename T>
-concept BindingPointDescriptionLike =
-    requires(T desc) {
-      T::binding;
-      std::same_as<decltype(T::binding), uint32_t>;
-      T::value;
-      std::same_as<decltype(T::value), VkVertexInputBindingDescription>;
-      typename T::Attributes;
-    } && AttributeArray<typename T::Attributes>;
+concept BindingPointDescriptionLike = requires(T desc) {
+  T::binding;
+  std::same_as<decltype(T::binding), uint32_t>;
+  T::value;
+  std::same_as<decltype(T::value), VkVertexInputBindingDescription>;
+  typename T::Attributes;
+} && AttributeArray<typename T::Attributes>;
 
 /**
  *

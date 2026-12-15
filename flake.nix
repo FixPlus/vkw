@@ -85,6 +85,7 @@
         in {
           default = pkgs.mkShell {
             inputsFrom = [ vkw ];
+            packages = [ pkgs.clang-tools ];
             VULKAN_REGISTRY_LOCATION = "${pkgs.vulkan-headers}/share/vulkan/registry";
             VULKAN_LAYER_DESC_LOCATION = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
             VKW_TEST_SWIFTSHADER_ICD = "${swiftshaderTestDriverFor pkgs}/share/vulkan/icd.d/vk_swiftshader_icd.json";

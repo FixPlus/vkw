@@ -1,8 +1,8 @@
 #ifndef VKW_PIPELINEHANDLE_HPP
 #define VKW_PIPELINEHANDLE_HPP
 
-#include <vkw/GraphicsPipelineCreateInfo.hpp>
 #include <vkw/ComputePipelineCreateInfo.hpp>
+#include <vkw/GraphicsPipelineCreateInfo.hpp>
 #include <vkw/PipelineCache.hpp>
 
 #include <memory>
@@ -123,11 +123,11 @@ public:
   ComputePipeline(
       Device &device,
       ComputePipelineCreateInfo const &createInfo) noexcept(ExceptionsDisabled)
-      : Pipeline(device, createInfo){};
+      : Pipeline(device, createInfo) {};
 
   ComputePipeline(Device &device, ComputePipelineCreateInfo const &createInfo,
                   PipelineCache const &cache) noexcept(ExceptionsDisabled)
-      : Pipeline(device, createInfo, cache){};
+      : Pipeline(device, createInfo, cache) {};
 };
 
 } // namespace vkw

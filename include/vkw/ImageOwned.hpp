@@ -1,9 +1,8 @@
 #ifndef VKW_IMAGEOWNED_HPP
 #define VKW_IMAGEOWNED_HPP
 
-#include <vkw/ImageTypes.hpp>
 #include <vkw/ImageAllocation.hpp>
-
+#include <vkw/ImageTypes.hpp>
 
 namespace vkw {
 
