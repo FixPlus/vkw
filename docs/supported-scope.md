@@ -1,0 +1,48 @@
+# Supported scope and evidence
+
+The supported workflows are the bounded operations below. Header/source presence
+alone is not runtime verification. Everything listed as unverified is outside
+the supported workflow claim until its named follow-up is completed. See
+[contracts](contracts.md), [platform backends](surface-backends.md) and
+[verification commands](verification.md).
+
+| Area | Implemented/verified scope | Evidence and limitations |
+| --- | --- | --- |
+| Loading/dispatch | Runtime loading, instance/device setup and required-entry validation | LibraryTest, DeviceTest, fake-loader missing-entry/version/extension tests; Linux and Windows loader/runtime execution. |
+| Allocation | VMA-backed buffers/images, mapped access, cache forwarding, aligned host allocator | BufferTransferTest, FakeDispatchTest mapping retry, allocator failure injection and ASan/LSan. Detailed allocation statistics remain R25; basic budget fields are not a free-memory guarantee. |
+| Buffers | Typed/staging upload, device copy and synchronized readback | Exact patterns of 1/65/257 uint32_t elements; metadata/usage/move regressions; controlled noncoherent seam. Hardware noncoherent memory has not been exercised. |
+| Images/views | Owned 2D RGBA8 color and D32 depth, views, transitions and image-to-buffer readback | RenderTest and DynamicRenderTest assert interior/background pixels and depth occlusion. Other dimensions, arrays/cubes, stencil/packed depth-stencil, mip workflows and arbitrary format combinations remain E08. Staging-image mapping is R26. |
+| Descriptors | Storage-buffer layout, pool, write and single-set compute binding | ComputeTest validates observable shader results. Multiple-set helpers are instantiated; image/sampler/dynamic-offset workflows remain E06. Resource contents are borrowed handles. |
+| Queues/recording | Primary buffer transfer/compute/graphics, queue submission and fence completion | BufferTransferTest, ComputeTest, RenderTest; exact command-argument capture. Batch submit is instantiated. Queues require external synchronization. |
+| Secondary buffers | Inherited legacy render-pass recording/execution, subpass zero | CommandTest captures the secondary level and executes a valid secondary buffer with fence completion. General secondary compute/transfer/dynamic workflows remain E02. |
+| Compute pipelines | Single compute entry point, storage-buffer dispatch and specialization | Exact default and two specialized result arrays; temporary/copy/move constants; reproducible embedded SPIR-V 1.0 fixtures. |
+| Graphics pipelines | Vertex/fragment triangle list, one color attachment, D32 depth, one viewport/scissor | Default draw and drawIndexed render pixels. Other stages, viewports, multisampling/state combinations and expanded graphics workflows remain E01. |
+| Render passes/framebuffers | Owned attachment references, color/depth pass and framebuffer lifetimes | Repeated/copy/move create-info regressions plus real depth-tested rendering. Builder multi-subpass storage is tested; recording/pipeline selection is limited to subpass zero (E02). |
+| Dynamic rendering | Vulkan 1.3 with dynamicRendering explicitly enabled; single-view color/depth | DynamicRenderTest renders and reads the same scene. Multiview and dynamic secondary workflows are outside this scope. |
+| Synchronization | Fence completion and transfer/host/shader/image barriers used by workflows | Real shader/copy completion and readback. Semaphore/timeline/event combinations and advanced synchronization remain unverified; use Vulkan rules for raw operations. |
+| Queries/pipeline caches | Public interfaces and independent-header parsing | No query-result/cache-reuse workflow evidence yet (E05). |
+| SPIR-V linking/reflection | Context lifecycle; shader entry-point/stage reflection during creation | Installed smoke consumer and real compute/graphics shader construction. Linked-module results and extended reflection products remain E04. |
+| Surfaces/swapchains/presentation | Win32/Xlib/XCB constructor compilation; explicit backend dependencies | Xlib-only, XCB-only, both and headless installed probes. Real window creation, acquisition/recreation and presentation remain unverified (E03). Headless rendering supplies no display/presentation claim. |
+| Typed feature selection | Selected core, Vulkan 1.1 and Vulkan 1.3 records | Dynamic rendering enable/query and deterministic unavailable-feature tests; R27 tightens version/enum constraints. Vulkan 1.2/1.4 typed feature expansion is E07; this is not complete feature coverage. |
+
+## Platform evidence
+
+| Configuration | Evidence | Claim boundary |
+| --- | --- | --- |
+| x86-64 Linux, pinned Nix toolchain | Default and exceptions-off/reference-guard-on runtime/unit/installed consumers; all four API option combinations | SwiftShader CPU execution without a display or physical GPU. Host GPU/drivers and other distributions need separate integration checks. |
+| ARM64 Linux | All-system flake evaluation | Evaluated only; no ARM64 binaries have been built or executed here. |
+| Windows x64 Release, Clang MSVC ABI | Cross-build, PE import/installed link checks, then native Windows SwiftShader bundle execution | /MD with matching target dependencies. Compilation/linking and execution are recorded separately. |
+| Native MSVC 19.44 consumer | Installed multi-TU consumer and public API probes compiled/ran against the cross-built DLL/import library | Consumer interoperability; this does not establish a native build of every runtime configuration. |
+| Windows Debug/ARM64, macOS, Wayland | Unsupported configurations | No corresponding verified runtime/toolchain/backend is exposed. |
+
+Public .hpp/.h checks discover the inventory and instantiate representative
+buffer/image/descriptor/pipeline/queue/range APIs, using build-tree and installed
+targets. Their logs print the inventory. Generated .inc fragments depend on
+owning-header macros/namespaces and are not standalone headers. Runtime.h has a
+C ABI but is compiled as a C++ header; it is not a C-source-compatibility claim.
+Wrapper exceptions-off does not imply compiler -fno-exceptions support.
+
+The original review did not measure line coverage. This work reports behavioral,
+compiler and platform evidence; it does not report a numerical coverage rate.
+Known contract/statistics/staging-image work is tracked by R19/R21/R25/R26.
+Remaining bounded expansions are listed in [follow-ups](follow-ups.md).

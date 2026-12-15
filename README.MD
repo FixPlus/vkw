@@ -2,7 +2,7 @@
 
 vkw is a C++20 wrapper for Vulkan on Linux and Windows. It simplifies resource
 management and API setup while keeping Vulkan handles and functions accessible.
-The project is a work in progress.
+The project is a work in progress. See the [supported scope and evidence matrix](docs/supported-scope.md) for verified workflows and explicit limitations.
 
 ## Features
 
