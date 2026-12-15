@@ -56,6 +56,9 @@ public:
   virtual ~HostAllocator() = default;
 
 protected:
+  // alignment must be a nonzero power of two; size need not be a multiple.
+  // A nonzero failed reallocation leaves original valid. A zero-size
+  // reallocation frees original and returns null. Free accepts null.
   virtual void *allocate(size_t size, size_t alignment,
                          VkSystemAllocationScope scope) noexcept {
     return vkw_hostMalloc(size, alignment, scope);
