@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <functional>
+#include <utility>
 
 namespace vkw {
 
@@ -56,12 +57,16 @@ public:
   }
 
   ReferenceGuardImpl &operator=(ReferenceGuardImpl &&another) noexcept {
+    if (this == &another)
+      return *this;
     another.m_check_ref_count();
     m_check_ref_count();
     return *this;
   }
 
   ReferenceGuardImpl &operator=(ReferenceGuardImpl const &another) {
+    if (this == &another)
+      return *this;
     m_check_ref_count();
     return *this;
   }
@@ -140,24 +145,24 @@ public:
   }
 
   StrongReference(StrongReference &&another) noexcept
-      : std::reference_wrapper<T>(another) {
-    another.m_moved_out = true;
-  }
+      : std::reference_wrapper<T>(another),
+        m_moved_out(std::exchange(another.m_moved_out, true)) {}
 
   StrongReference(StrongReference const &another)
-      : std::reference_wrapper<T>(another) {
-    RefGuardInterface::add_reference(
-        static_cast<TBase &>(std::reference_wrapper<T>::get()));
+      : std::reference_wrapper<T>(another), m_moved_out(another.m_moved_out) {
+    if (!m_moved_out)
+      RefGuardInterface::add_reference(
+          static_cast<TBase &>(std::reference_wrapper<T>::get()));
   }
 
   StrongReference &operator=(StrongReference &&another) noexcept {
     if (this == &another)
       return *this;
-    another.m_moved_out = true;
-    RefGuardInterface::remove_reference(
-        static_cast<TBase &>(std::reference_wrapper<T>::get()));
-    std::swap(static_cast<std::reference_wrapper<T> &>(*this),
-              static_cast<std::reference_wrapper<T> &>(another));
+    if (!m_moved_out)
+      RefGuardInterface::remove_reference(
+          static_cast<TBase &>(std::reference_wrapper<T>::get()));
+    static_cast<std::reference_wrapper<T> &>(*this) = another;
+    m_moved_out = std::exchange(another.m_moved_out, true);
     return *this;
   }
 
@@ -177,6 +182,8 @@ public:
   }
 
 private:
+  // A moved-from reference is inactive. It may be destroyed or reassigned;
+  // copying/moving it preserves inactivity. Do not dereference it until rebound.
   bool m_moved_out = false;
 };
 #else
