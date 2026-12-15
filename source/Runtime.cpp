@@ -1,4 +1,5 @@
 #include "vkw/Runtime.h"
+#include "HostAllocation.hpp"
 
 #define VMA_IMPLEMENTATION
 #define VMA_STATIC_VULKAN_FUNCTIONS 0
@@ -195,30 +196,28 @@ void vkw_spvReflectDestroyShaderModule(SpvReflectShaderModule *p_module) {
 void *vkw_hostMalloc(size_t size, size_t alignment,
                      VkSystemAllocationScope scope) {
 #if _WIN32
-  return _aligned_malloc(size, alignment);
+  return size ? _aligned_malloc(size, alignment) : nullptr;
 #else
-  return std::aligned_alloc(alignment, size);
+  return vkw::__detail::HostAllocation<>::allocate(size, alignment);
 #endif
 }
 void *vkw_hostRealloc(void *original, size_t size, size_t alignment,
                       VkSystemAllocationScope scope) {
 #if _WIN32
+  if (!size) {
+    _aligned_free(original);
+    return nullptr;
+  }
   return _aligned_realloc(original, size, alignment);
 #else
-  auto *newData = std::realloc(original, size);
-  if ((uint64_t)newData % alignment == 0)
-    return newData;
-
-  auto *alignedData = std::aligned_alloc(alignment, size);
-  memcpy(alignedData, newData, size);
-  return alignedData;
+  return vkw::__detail::HostAllocation<>::reallocate(original, size, alignment);
 #endif
 }
 void vkw_hostFree(void *memory) {
 #if _WIN32
   return _aligned_free(memory);
 #else
-  return std::free(memory);
+  return vkw::__detail::HostAllocation<>::release(memory);
 #endif
 }
 }
