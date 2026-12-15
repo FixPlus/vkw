@@ -21,12 +21,15 @@ public:
 
   /** Execute secondary **/
 
-  template <forward_range_of<SecondaryCommandBuffer> T>
+  template <forward_range_of<const SecondaryCommandBuffer> T>
   void executeCommands(T const &commands) noexcept(ExceptionsDisabled) {
     cntr::vector<VkCommandBuffer, 5> rawBufs;
-    std::transform(
-        commands.begin(), commands.end(),
-        [](std::ranges::range_value_t<T> const &command) { return command; });
+    auto subrange = ranges::make_subrange<const SecondaryCommandBuffer>(commands);
+    using Subrange = decltype(subrange);
+    std::transform(subrange.begin(), subrange.end(), std::back_inserter(rawBufs),
+                   [](auto const &command) -> VkCommandBuffer {
+                     return Subrange::get(command);
+                   });
     m_symbols->vkCmdExecuteCommands(m_buffer, rawBufs.size(), rawBufs.data());
   }
 
@@ -208,13 +211,13 @@ public:
 
   /** Draw commands */
 
-  void draw(uint32_t vertexCount, uint32_t instanceCount = 0,
+  void draw(uint32_t vertexCount, uint32_t instanceCount = 1,
             uint32_t firstVertex = 0, uint32_t firstInstance = 0) noexcept {
     m_symbols->vkCmdDraw(m_buffer, vertexCount, instanceCount, firstVertex,
                          firstInstance);
   }
 
-  void drawIndexed(uint32_t indexCount, uint32_t instanceCount = 0,
+  void drawIndexed(uint32_t indexCount, uint32_t instanceCount = 1,
                    uint32_t firstIndex = 0, int32_t vertexOffset = 0,
                    uint32_t firstInstance = 0) noexcept {
     m_symbols->vkCmdDrawIndexed(m_buffer, indexCount, instanceCount, firstIndex,
