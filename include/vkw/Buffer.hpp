@@ -10,7 +10,11 @@ public:
   BufferBase(
       DeviceAllocator &allocator, VkBufferCreateInfo const &createInfo,
       AllocationCreateInfo const &allocCreateInfo) noexcept(ExceptionsDisabled)
-      : Allocation<VkBuffer>(allocator, allocCreateInfo, createInfo) {}
+      : Allocation<VkBuffer>(allocator, allocCreateInfo, createInfo),
+        m_createInfo{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+                     .size = createInfo.size,
+                     .usage = createInfo.usage,
+                     .sharingMode = createInfo.sharingMode} {}
 
   auto bufferSize() const noexcept { return m_createInfo.size; }
 
@@ -43,7 +47,9 @@ public:
   }
 
 protected:
-  VkBufferCreateInfo m_createInfo;
+  // Scalar metadata only. pNext and queue-family storage are borrowed solely
+  // during allocation and are deliberately absent from this snapshot.
+  VkBufferCreateInfo m_createInfo{};
 };
 
 template <typename T> class Buffer : public BufferBase {
