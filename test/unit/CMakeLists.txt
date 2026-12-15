@@ -1,7 +1,15 @@
 find_package(GTest CONFIG REQUIRED)
 include(GoogleTest)
 
-add_executable(vkw_unit_tests LibraryTests.cpp)
+# Only the tests select this driver; applications using vkw keep normal discovery.
+set(VKW_TEST_SWIFTSHADER_ICD "$ENV{VKW_TEST_SWIFTSHADER_ICD}" CACHE FILEPATH
+        "SwiftShader ICD manifest for the target platform (empty: system driver)")
+
+add_executable(vkw_unit_tests LibraryTests.cpp DeviceTests.cpp)
+if(VKW_TEST_SWIFTSHADER_ICD)
+    target_compile_definitions(vkw_unit_tests PRIVATE VKW_TEST_EXPECT_SWIFTSHADER)
+    set(vkw_test_properties ENVIRONMENT "VK_DRIVER_FILES=${VKW_TEST_SWIFTSHADER_ICD}")
+endif()
 target_link_libraries(vkw_unit_tests PRIVATE ${VKW_RUNTIME_LIB} GTest::gtest_main)
 # Keep Windows test executables beside vkwrt.dll, including multi-config builds.
 set_target_properties(vkw_unit_tests PROPERTIES
@@ -12,4 +20,4 @@ set_target_properties(vkw_unit_tests PROPERTIES
 gtest_discover_tests(vkw_unit_tests
         DISCOVERY_MODE PRE_TEST
         TEST_PREFIX "vkw."
-        PROPERTIES LABELS "unit" TIMEOUT 30)
+        PROPERTIES LABELS "unit" TIMEOUT 60 ${vkw_test_properties})

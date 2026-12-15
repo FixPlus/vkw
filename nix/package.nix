@@ -7,6 +7,7 @@
   boost191,
   gtest,
   spirv-tools,
+  swiftshader,
   vulkan-headers,
   vulkan-loader,
   vulkan-memory-allocator,
@@ -54,6 +55,8 @@ stdenv.mkDerivation {
     (lib.cmakeFeature "CMAKE_INSTALL_LIBDIR" "lib")
     (lib.cmakeFeature "VULKAN_REGISTRY_LOCATION" "${vulkan-headers}/share/vulkan/registry")
     (lib.cmakeFeature "VULKAN_LAYER_DESC_LOCATION" "${vulkan-validation-layers}/share/vulkan/explicit_layer.d")
+  ] ++ lib.optionals enableTests [
+    (lib.cmakeFeature "VKW_TEST_SWIFTSHADER_ICD" "${swiftshader}/share/vulkan/icd.d/vk_swiftshader_icd.json")
   ];
 
   doCheck = enableTests && stdenv.buildPlatform.canExecute stdenv.hostPlatform;
