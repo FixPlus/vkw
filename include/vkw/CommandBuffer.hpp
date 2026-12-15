@@ -33,6 +33,7 @@ protected:
     allocInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
     allocInfo.pNext = nullptr;
     allocInfo.commandBufferCount = 1;
+    allocInfo.level = bufferLevel;
     allocInfo.commandPool = pool;
 
     VK_CHECK_RESULT(device.core<1, 0>().vkAllocateCommandBuffers(
