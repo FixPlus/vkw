@@ -44,7 +44,7 @@ Install these dependencies first:
 - A C++20 compiler: GCC 12+ or MSVC 19.44+.
 - CMake 3.25+, Boost 1.91+, and Python 3.10+.
 - [Vulkan SDK 1.4.328+](https://vulkan.lunarg.com/), including SPIRV-Tools and VMA.
-- On Linux, Xlib and XCB development packages.
+- On Linux, development packages for the enabled [surface backends](docs/surface-backends.md) (Xlib and XCB by default).
 
 On Windows, use a Visual Studio developer shell and set `VULKAN_SDK` to your SDK
 installation. Then configure and build the library:

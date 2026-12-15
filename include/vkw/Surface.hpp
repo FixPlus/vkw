@@ -31,7 +31,8 @@ public:
         parent, &createInfo, HostAllocator::get(), &tmpSurface));
     m_surface.reset(tmpSurface);
   }
-#elif VK_USE_PLATFORM_XLIB_KHR
+#endif
+#if defined VK_USE_PLATFORM_XLIB_KHR
   Surface(Instance const &parent, Display *display,
           Window window) noexcept(ExceptionsDisabled)
       : m_surface(nullptr, SurfaceDestructor(parent)) {
@@ -48,7 +49,8 @@ public:
         parent, &createInfo, HostAllocator::get(), &tmpSurface));
     m_surface.reset(tmpSurface);
   }
-#elif defined VK_USE_PLATFORM_XCB_KHR
+#endif
+#if defined VK_USE_PLATFORM_XCB_KHR
   Surface(Instance const &parent, xcb_connection_t *connection,
           xcb_window_t window) noexcept(ExceptionsDisabled)
       : m_surface(nullptr, SurfaceDestructor(parent)) {
@@ -61,11 +63,12 @@ public:
     createInfo.window = window;
     VkSurfaceKHR tmpSurface = nullptr;
 
-    VK_CHECK_RESULT(xcbSurfaceExt.vkCreateXCBSurfaceKHR(
+    VK_CHECK_RESULT(xcbSurfaceExt.vkCreateXcbSurfaceKHR(
         parent, &createInfo, HostAllocator::get(), &tmpSurface));
     m_surface.reset(tmpSurface);
   }
-#elif defined VK_USE_PLATFORM_WAYLAND_KHR
+#endif
+#if defined VK_USE_PLATFORM_WAYLAND_KHR
   Surface(Instance const &parent, wl_display *display,
           wl_surface *surface) noexcept(ExceptionsDisabled)
       : m_surface(nullptr, SurfaceDestructor(parent)) {
