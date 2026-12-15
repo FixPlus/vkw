@@ -309,7 +309,7 @@ public:
   template <typename T> std::span<T> mapped() const noexcept {
     auto *ptr = reinterpret_cast<T *>(m_pimpl->mapped());
     auto count = ptr ? allocationSize() / sizeof(T) : 0;
-    return {ptr, ptr + count};
+    return {ptr, count};
   }
 
   void map() noexcept(ExceptionsDisabled) { m_pimpl->map(); }
