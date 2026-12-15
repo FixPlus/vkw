@@ -5,6 +5,7 @@
   ninja,
   python3,
   boost191,
+  gtest,
   spirv-tools,
   vulkan-headers,
   vulkan-loader,
@@ -14,6 +15,7 @@
   libxcb,
   enableExceptions ? true,
   enableReferenceGuard ? false,
+  enableTests ? true,
 }:
 
 stdenv.mkDerivation {
@@ -31,7 +33,7 @@ stdenv.mkDerivation {
       ../include
       ../scripts
       ../source
-      ../test/examples
+      ../test
       ../external/SPIRV-Reflect/spirv_reflect.c
       ../external/SPIRV-Reflect/spirv_reflect.h
       ../external/SPIRV-Reflect/include
@@ -40,11 +42,12 @@ stdenv.mkDerivation {
 
   strictDeps = true;
   nativeBuildInputs = [ cmake ninja python3 ];
-  buildInputs = [ spirv-tools vulkan-memory-allocator ];
+  buildInputs = [ spirv-tools vulkan-memory-allocator ] ++ lib.optional enableTests gtest;
   # These dependencies are referenced by the installed public headers/targets.
   propagatedBuildInputs = [ boost191 vulkan-headers vulkan-loader libx11 libxcb ];
 
   cmakeFlags = [
+    (lib.cmakeBool "BUILD_TESTING" enableTests)
     (lib.cmakeBool "VKW_ENABLE_EXCEPTIONS" enableExceptions)
     (lib.cmakeBool "VKW_ENABLE_REFERENCE_GUARD" enableReferenceGuard)
     (lib.cmakeBool "VKW_ENABLE_EXAMPLE_BUILD" false)
@@ -52,6 +55,15 @@ stdenv.mkDerivation {
     (lib.cmakeFeature "VULKAN_REGISTRY_LOCATION" "${vulkan-headers}/share/vulkan/registry")
     (lib.cmakeFeature "VULKAN_LAYER_DESC_LOCATION" "${vulkan-validation-layers}/share/vulkan/explicit_layer.d")
   ];
+
+  doCheck = enableTests && stdenv.buildPlatform.canExecute stdenv.hostPlatform;
+  checkPhase = ''
+    runHook preCheck
+    # Tests run before postFixup adds the installed runtime's loader RPATH.
+    export LD_LIBRARY_PATH=${lib.makeLibraryPath [ vulkan-loader ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+    ctest --output-on-failure --no-tests=error
+    runHook postCheck
+  '';
 
   # dlopen("libvulkan.so.1") is invisible to Nix's automatic ELF dependency
   # discovery. Add the loader after the normal RPATH shrinking step.

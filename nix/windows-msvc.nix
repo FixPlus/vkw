@@ -8,6 +8,7 @@
   llvmPackages,
   windows,
   boost191,
+  gtest,
   spirv-tools,
   spirv-headers,
   vulkan-headers,
@@ -66,6 +67,25 @@ let
     '';
   } // attrs);
 
+  # Static try-compiles cannot reliably probe pthread linkage for this target.
+  # GoogleTest uses its native Windows threading implementation instead.
+  gtestMsvc = mkMsvcDerivation {
+    pname = "gtest-windows-msvc";
+    inherit (gtest) src version;
+    configurePhase = ''
+      runHook preConfigure
+      unset CC CXX CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+      cmake -S . -B build-msvc -G Ninja ${commonFlags} \
+        -DCMAKE_INSTALL_PREFIX="$out" \
+        -DBUILD_SHARED_LIBS=OFF \
+        -DBUILD_GMOCK=OFF \
+        -DINSTALL_GTEST=ON \
+        -Dgtest_force_shared_crt=ON \
+        -Dgtest_disable_pthreads=ON
+      runHook postConfigure
+    '';
+  };
+
   spirvToolsMsvc = mkMsvcDerivation {
     pname = "spirv-tools-windows-msvc";
     inherit (spirv-tools) src version;
@@ -87,13 +107,15 @@ in
 mkMsvcDerivation {
   pname = "vkw-windows-msvc";
   inherit src version;
+  outputs = [ "out" "tests" ];
 
   configurePhase = ''
     runHook preConfigure
     unset CC CXX CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
     cmake -S . -B build-msvc -G Ninja ${commonFlags} ${headerFlags} \
       -DCMAKE_INSTALL_PREFIX="$out" \
-      -DCMAKE_PREFIX_PATH=${spirvToolsMsvc} \
+      "-DCMAKE_PREFIX_PATH=${spirvToolsMsvc};${gtestMsvc}" \
+      -DBUILD_TESTING=ON \
       -DVKW_VMA_INCLUDE_DIR=${vulkan-memory-allocator}/include \
       -DVULKAN_REGISTRY_LOCATION=${vulkan-headers}/share/vulkan/registry \
       -DVULKAN_LAYER_DESC_LOCATION=${vulkan-validation-layers}/share/vulkan/explicit_layer.d \
@@ -101,6 +123,17 @@ mkMsvcDerivation {
       ${lib.cmakeBool "VKW_ENABLE_REFERENCE_GUARD" enableReferenceGuard} \
       -DVKW_ENABLE_EXAMPLE_BUILD=OFF
     runHook postConfigure
+  '';
+
+  installPhase = ''
+    runHook preInstall
+    cmake --install build-msvc
+    # Keep runnable tests separate from the library's distributable output.
+    mkdir -p "$tests/bin"
+    cp build-msvc/bin/vkw_unit_tests.exe "$tests/bin/"
+    cp "$out/bin/vkwrt.dll" "$tests/bin/"
+    cp test/unit/CTestTestfile.cmake "$tests/CTestTestfile.cmake"
+    runHook postInstall
   '';
 
   # Link an executable against the installed import library and exported CMake
@@ -120,7 +153,7 @@ mkMsvcDerivation {
   '';
 
   passthru = {
-    inherit toolchain spirvToolsMsvc;
+    inherit toolchain spirvToolsMsvc gtestMsvc;
     targetTriple = "x86_64-pc-windows-msvc";
   };
 
