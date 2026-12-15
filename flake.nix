@@ -100,6 +100,18 @@
           vkw = self.packages.${system}.vkw;
         in {
           package = vkw;
+          api-exceptions-guard = consumerCheck pkgs (vkw.override {
+            enableExceptions = true;
+            enableReferenceGuard = true;
+            enableTests = false;
+            enableApiChecks = true;
+          }) true true;
+          api-no-exceptions-no-guard = consumerCheck pkgs (vkw.override {
+            enableExceptions = false;
+            enableReferenceGuard = false;
+            enableTests = false;
+            enableApiChecks = true;
+          }) false false;
           installed-consumer = consumerCheck pkgs vkw true false;
           options = consumerCheck pkgs (vkw.override {
             enableExceptions = false;

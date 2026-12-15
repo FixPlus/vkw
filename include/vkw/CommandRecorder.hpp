@@ -100,11 +100,11 @@ public:
 
   /** Binding operations **/
 
-  template <forward_range_of<DescriptorSet> T>
+  template <forward_range_of<const DescriptorSet> T>
   void bindDescriptorSets(PipelineLayout const &layout,
                           VkPipelineBindPoint bindPoint, T const &sets,
                           uint32_t firstSet) noexcept(ExceptionsDisabled) {
-    auto setsSubrange = ranges::make_subrange<DescriptorSet>(sets);
+    auto setsSubrange = ranges::make_subrange<const DescriptorSet>(sets);
     using setsSubrangeT = decltype(setsSubrange);
 
     cntr::vector<uint32_t, 3> dynamicOffsets{};
@@ -117,12 +117,8 @@ public:
 
     for (auto const &seth : setsSubrange) {
       auto &set = setsSubrangeT::get(seth);
-      auto offsetCount = set.dynamicOffsetsCount();
-      if (offsetCount == 0)
-        continue;
-      auto cachedSize = dynamicOffsets.size();
-      dynamicOffsets.resize(cachedSize + offsetCount);
-      set.copyOffsets(dynamicOffsets.data() + cachedSize);
+      for (const auto &offset : set.dynamicOffsets())
+        dynamicOffsets.push_back(offset.offset);
     }
 
     m_symbols->vkCmdBindDescriptorSets(
