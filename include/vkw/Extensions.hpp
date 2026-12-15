@@ -53,7 +53,7 @@ public:
 template <ext name> class Extension {};
 
 #define VKW_DUMP_EXTENSION_CLASSES
-#include "SymbolTable.inc"
+#include <vkw/SymbolTable.inc>
 #undef VKW_DUMP_EXTENSION_CLASSES
 
 } // namespace vkw

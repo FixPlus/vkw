@@ -186,7 +186,8 @@ private:
     std::variant<VkImage, VkBuffer> objectHandle = VkImage{};
     bool mustUnmap = false;
   };
-  std::unique_ptr<VmaAllocation_T, AllocDeleter> m_allocation;
+  std::unique_ptr<VmaAllocation_T, AllocDeleter> m_allocation{nullptr,
+                                                           AllocDeleter{}};
   VmaAllocationInfo m_allocInfo{};
 };
 
@@ -274,7 +275,7 @@ private:
 } // namespace __detail
 
 inline std::unique_ptr<DeviceAllocator>
-DeviceAllocator::createDefault(Device &device) {
+DeviceAllocator::createDefault(Device &device) noexcept(ExceptionsDisabled) {
   return std::make_unique<__detail::DefaultDeviceAllocator>(device);
 }
 
@@ -294,13 +295,13 @@ public:
   Allocation &operator=(Allocation &&) noexcept = default;
 
   bool mappable() const noexcept {
-    auto bits = m_pimpl->properties().VkMemoryPropertyFlags;
-    return bits & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT ||
-           bits & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    auto bits = m_pimpl->properties();
+    return (bits & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0;
   }
 
   bool coherent() const noexcept {
-    auto bits = m_pimpl->properties().VkMemoryPropertyFlags;
+    auto bits = m_pimpl->properties();
+    return (bits & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) != 0;
   }
 
   auto allocationSize() const noexcept { return m_pimpl->size(); }

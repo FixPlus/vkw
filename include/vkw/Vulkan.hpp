@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <vkw/Exception.hpp>
+#include <vkw/HostAllocator.hpp>
 #include <vkw/ReferenceGuard.hpp>
 
 namespace vkw {
