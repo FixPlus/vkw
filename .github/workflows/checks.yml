@@ -1,0 +1,63 @@
+name: Build and verify
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Packages, SwiftShader tests and public API matrix
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/ci
+          nix flake check -L --cores 4 --max-jobs 2 2>&1 | tee build/ci/linux.log
+          nix flake check --all-systems --no-build 2>&1 | tee build/ci/evaluation.log
+          pkg=$(nix build .#vkw --no-link --print-out-paths)
+          nix develop --command python3 scripts/ci/negative_controls.py "$pkg"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-verification-logs
+          path: build/ci/
+  windows-cross:
+    # Set this repository variable only after the SDK terms have been accepted.
+    if: vars.VKW_MSVC_LICENSE_ACCEPTED == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      VKW_ACCEPT_MSVC_LICENSE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: cachix/install-nix-action@v31
+      - name: Windows Release MSVC-ABI compile and installed link
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/ci
+          nix flake check --impure -L --cores 4 --max-jobs 2 2>&1 | tee build/ci/windows-cross.log
+          tests=$(nix build --impure --no-link --print-out-paths '.#vkw-windows-msvc^tests')
+          cp -R --no-preserve=mode "$tests" build/ci/windows-tests
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-cross-tests-and-logs
+          path: build/ci/
