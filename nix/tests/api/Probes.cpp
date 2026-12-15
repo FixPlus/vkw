@@ -58,3 +58,15 @@ void descriptorAndCommandApis(vkw::PrimaryCommandBuffer &primary,
   std::array submissions{submission};
   queue.submit(submissions, fence);
 }
+
+void enabledNativeSurfaces(const vkw::Instance &instance) {
+#ifdef VK_USE_PLATFORM_XLIB_KHR
+  vkw::Surface xlib(instance, static_cast<Display *>(nullptr), Window{});
+#endif
+#ifdef VK_USE_PLATFORM_XCB_KHR
+  vkw::Surface xcb(instance, static_cast<xcb_connection_t *>(nullptr), xcb_window_t{});
+#endif
+#ifdef VK_USE_PLATFORM_WIN32_KHR
+  vkw::Surface win32(instance, HINSTANCE{}, HWND{});
+#endif
+}

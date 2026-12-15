@@ -100,6 +100,18 @@
           vkw = self.packages.${system}.vkw;
         in {
           package = vkw;
+          backend-xlib = consumerCheck pkgs (vkw.override {
+            enableTests = false; enableApiChecks = true;
+            enableXlib = true; enableXcb = false;
+          }) true false;
+          backend-xcb = consumerCheck pkgs (vkw.override {
+            enableTests = false; enableApiChecks = true;
+            enableXlib = false; enableXcb = true;
+          }) true false;
+          backend-headless = consumerCheck pkgs (vkw.override {
+            enableTests = false; enableApiChecks = true;
+            enableXlib = false; enableXcb = false;
+          }) true false;
           api-exceptions-guard = consumerCheck pkgs (vkw.override {
             enableExceptions = true;
             enableReferenceGuard = true;

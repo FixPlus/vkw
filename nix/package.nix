@@ -18,6 +18,8 @@
   enableReferenceGuard ? false,
   enableTests ? true,
   enableApiChecks ? enableTests,
+  enableXlib ? true,
+  enableXcb ? true,
 }:
 
 stdenv.mkDerivation {
@@ -47,11 +49,14 @@ stdenv.mkDerivation {
   nativeBuildInputs = [ cmake ninja python3 ];
   buildInputs = [ spirv-tools vulkan-memory-allocator ] ++ lib.optional enableTests gtest;
   # These dependencies are referenced by the installed public headers/targets.
-  propagatedBuildInputs = [ boost191 vulkan-headers vulkan-loader libx11 libxcb ];
+  propagatedBuildInputs = [ boost191 vulkan-headers vulkan-loader ]
+    ++ lib.optional enableXlib libx11 ++ lib.optional enableXcb libxcb;
 
   cmakeFlags = [
     (lib.cmakeBool "BUILD_TESTING" enableTests)
     (lib.cmakeBool "VKW_ENABLE_API_CHECKS" enableApiChecks)
+    (lib.cmakeBool "VKW_ENABLE_XLIB" enableXlib)
+    (lib.cmakeBool "VKW_ENABLE_XCB" enableXcb)
     (lib.cmakeBool "VKW_ENABLE_EXCEPTIONS" enableExceptions)
     (lib.cmakeBool "VKW_ENABLE_REFERENCE_GUARD" enableReferenceGuard)
     (lib.cmakeBool "VKW_ENABLE_EXAMPLE_BUILD" false)
