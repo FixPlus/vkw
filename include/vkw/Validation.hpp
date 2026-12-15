@@ -76,7 +76,7 @@ inline unsigned operator&(MsgType a, unsigned b) {
 
 namespace __detail {
 
-VkDebugUtilsMessageSeverityFlagsEXT severityConvert(MsgSeverityFlags flags) {
+inline VkDebugUtilsMessageSeverityFlagsEXT severityConvert(MsgSeverityFlags flags) {
   VkDebugUtilsMessageSeverityFlagsEXT ret{};
   if (flags & MsgSeverity::Error)
     ret |= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
@@ -89,7 +89,7 @@ VkDebugUtilsMessageSeverityFlagsEXT severityConvert(MsgSeverityFlags flags) {
   return ret;
 }
 
-VkDebugUtilsMessageTypeFlagsEXT typeConvert(MsgTypeFlags flags) {
+inline VkDebugUtilsMessageTypeFlagsEXT typeConvert(MsgTypeFlags flags) {
   VkDebugUtilsMessageTypeFlagsEXT ret{};
   if (flags & MsgType::General)
     ret |= VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT;
@@ -101,7 +101,7 @@ VkDebugUtilsMessageTypeFlagsEXT typeConvert(MsgTypeFlags flags) {
   return ret;
 }
 
-MsgSeverity toSeverity(VkDebugUtilsMessageSeverityFlagBitsEXT severity) {
+inline MsgSeverity toSeverity(VkDebugUtilsMessageSeverityFlagBitsEXT severity) {
   if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT) {
     return MsgSeverity::Verbose;
   } else if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT) {
@@ -117,7 +117,7 @@ MsgSeverity toSeverity(VkDebugUtilsMessageSeverityFlagBitsEXT severity) {
   }
 }
 
-MsgType toType(VkDebugUtilsMessageTypeFlagsEXT type) {
+inline MsgType toType(VkDebugUtilsMessageTypeFlagsEXT type) {
   switch (type) {
   default:
   case VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT:
