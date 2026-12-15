@@ -32,7 +32,7 @@ public:
   };
 
   QueueFamily(VkQueueFamilyProperties family, unsigned index) noexcept
-      : m_family(family), m_index(index) {}
+      : m_index(index), m_family(family) {}
 
   bool strictly(Type type) const noexcept {
     VkQueueFlags flags = 0;
@@ -49,15 +49,15 @@ public:
            !(result & VK_QUEUE_COMPUTE_BIT);
   }
   bool graphics() const noexcept {
-    return m_family.queueFlags & VK_QUEUE_GRAPHICS_BIT;
+    return (m_family.queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0;
   }
 
   bool transfer() const noexcept {
-    return m_family.queueFlags & VK_QUEUE_TRANSFER_BIT;
+    return (m_family.queueFlags & VK_QUEUE_TRANSFER_BIT) != 0;
   }
 
   bool compute() const noexcept {
-    return m_family.queueFlags & VK_QUEUE_COMPUTE_BIT;
+    return (m_family.queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
   }
 
   unsigned queueCount() const noexcept { return m_family.queueCount; }
@@ -256,7 +256,7 @@ public:
   }
 
   bool isExtensionEnabled(vkw::ext id) const noexcept {
-    return std::ranges::count(enabledExtensions(), id);
+    return std::ranges::count(enabledExtensions(), id) != 0;
   }
 
   ApiVersion supportedApiVersion() const noexcept {
@@ -280,7 +280,7 @@ public:
 #define VKW_DUMP_FEATURES
 #define VKW_FEATURE_ENTRY(X)                                                   \
   case PhysicalDevice::feature::X:                                             \
-    return m_features.X;
+    return m_features.X != VK_FALSE;
 #include "vkw/DeviceFeatures.inc"
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_FEATURES
@@ -311,7 +311,7 @@ public:
 #define VKW_DUMP_VULKAN11_FEATURES
 #define VKW_FEATURE_ENTRY(X)                                                   \
   case PhysicalDevice::feature_v11::X:                                         \
-    return m_vulkan11Features.X;
+    return m_vulkan11Features.X != VK_FALSE;
 #include "vkw/DeviceFeatures.inc"
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_VULKAN11_FEATURES
@@ -343,7 +343,7 @@ public:
 #define VKW_DUMP_VULKAN13_FEATURES
 #define VKW_FEATURE_ENTRY(X)                                                   \
   case PhysicalDevice::feature_v13::X:                                         \
-    return m_vulkan13Features.X;
+    return m_vulkan13Features.X != VK_FALSE;
 #include "vkw/DeviceFeatures.inc"
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_VULKAN13_FEATURES

@@ -36,6 +36,7 @@ jobs:
           nix flake check -L --cores 4 --max-jobs 2 2>&1 | tee build/ci/linux.log
           nix flake check --all-systems --no-build 2>&1 | tee build/ci/evaluation.log
           nix develop --command python3 scripts/regenerate_shaders.py --check
+          nix develop --command python3 scripts/ci/warning_control.py 2>&1 | tee build/ci/warnings.log
           pkg=$(nix build .#vkw --no-link --print-out-paths)
           nix develop --command python3 scripts/ci/negative_controls.py "$pkg"
       - uses: actions/upload-artifact@v4
@@ -62,6 +63,8 @@ jobs:
           set -euo pipefail
           mkdir -p build/ci
           nix flake check --impure -L --cores 4 --max-jobs 2 2>&1 | tee build/ci/windows-cross.log
+          toolchain=$(nix build --impure --no-link --print-out-paths .#vkw-windows-msvc.toolchain)
+          nix develop --command env -u CC -u CXX -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS python3 scripts/ci/warning_control.py --toolchain "$toolchain" 2>&1 | tee build/ci/windows-warnings.log
           tests=$(nix build --impure --no-link --print-out-paths '.#vkw-windows-msvc^tests')
           cp -R --no-preserve=mode "$tests" build/ci/windows-tests
       - uses: actions/upload-artifact@v4

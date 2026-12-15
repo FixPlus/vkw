@@ -60,6 +60,12 @@ protected:
             }(),
             ViewDestructor{device}) {}
 
+  // Concrete views assign their virtual metadata base once, then transfer only
+  // this handle. Assigning every intermediate base would repeat that transfer.
+  void moveHandleFrom(ImageViewCreator &&another) noexcept {
+    m_imageView = std::move(another.m_imageView);
+  }
+
 public:
   operator VkImageView() const noexcept override { return m_imageView.get(); };
 
@@ -142,6 +148,15 @@ class ImageView : public ImageViewIPT<ptype>,
                   public ImageViewSubRange,
                   public ImageViewCreator {
 public:
+  ImageView(ImageView &&) noexcept = default;
+  ImageView &operator=(ImageView &&another) noexcept {
+    if (this == &another)
+      return *this;
+    ImageViewBase::operator=(std::move(another));
+    moveHandleFrom(std::move(another));
+    return *this;
+  }
+
   template <ImageType itype>
     requires CompatibleViewTypeC<itype, vtype>
   ImageView(Device const &device, BasicImage<ptype, itype, ARRAY> const &image,
@@ -156,9 +171,9 @@ public:
                 },
             VkImageViewCreateFlags flags = 0) noexcept(ExceptionsDisabled)
       : ImageViewBase(&image, format, 0, 0, mapping, flags),
-        ImageViewIPT<ptype>(format),
+        ImageViewIPT<ptype>(format), ImageViewVT<vtype>(),
         ImageViewSubRange(baseLayer, layerCount, baseMipLevel, mipLevels),
-        ImageViewVT<vtype>(), ImageViewCreator(device) {}
+        ImageViewCreator(device) {}
 
   template <ImageType itype>
     requires CompatibleViewTypeC<itype, vtype>
@@ -173,8 +188,8 @@ public:
                 },
             VkImageViewCreateFlags flags = 0) noexcept(ExceptionsDisabled)
       : ImageViewBase(&image, format, 0, 0, mapping, flags),
-        ImageViewIPT<ptype>(format),
-        ImageViewSubRange(0, 1, baseMipLevel, mipLevels), ImageViewVT<vtype>(),
+        ImageViewIPT<ptype>(format), ImageViewVT<vtype>(),
+        ImageViewSubRange(0, 1, baseMipLevel, mipLevels),
         ImageViewCreator(device) {}
 };
 

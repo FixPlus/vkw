@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 project(vkw VERSION 0.0.4 LANGUAGES CXX C)
 include(GNUInstallDirs)
 include(CTest)
+include(nix/tests/api/Warnings.cmake)
 
 option(VKW_ENABLE_REFERENCE_GUARD "Toggle ReferenceGuard checker. Defaulted OFF" OFF)
 option(VKW_ENABLE_EXCEPTIONS "Toggle exception use. Defaulted ON" ON)

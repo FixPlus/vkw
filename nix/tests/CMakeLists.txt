@@ -20,6 +20,7 @@ if(WIN32)
 endif()
 
 include(api/Checks.cmake)
+vkw_project_warnings(consumer)
 get_target_property(vkw_public_roots vkw::vkwrt INTERFACE_INCLUDE_DIRECTORIES)
 vkw_add_api_checks(installed_api_checks vkw::vkwrt ${vkw_public_roots})
 

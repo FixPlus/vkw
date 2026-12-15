@@ -1,0 +1,30 @@
+# Shared, private warnings for owned C++ and the public API compilation gate.
+include_guard(GLOBAL)
+option(VKW_ENABLE_WARNINGS "Fail selected useful warnings in owned code/probes" ON)
+set(vkw_warning_flags)
+if(VKW_ENABLE_WARNINGS)
+    if(MSVC)
+        list(APPEND vkw_warning_flags /we4715 /we4700 /we4800)
+        if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+            foreach(warning return-type uninitialized parentheses logical-not-parentheses reorder unused-result bool-conversion)
+                list(APPEND vkw_warning_flags "/clang:-Werror=${warning}")
+            endforeach()
+        endif()
+    elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        foreach(warning return-type uninitialized parentheses logical-not-parentheses reorder unused-result int-in-bool-context missing-requires)
+            list(APPEND vkw_warning_flags "-Werror=${warning}")
+        endforeach()
+        # GCC 16's heuristic reports std::shared_ptr fields in an abstract
+        # virtual-base constructor as potentially uninitialized under ASan.
+        # The ImageInterface constructor initializes those fields. Keep this
+        # heuristic visible, while definite uninitialized use remains an error.
+        list(APPEND vkw_warning_flags "-Wno-error=maybe-uninitialized")
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        foreach(warning return-type uninitialized parentheses logical-not-parentheses reorder unused-result bool-conversion)
+            list(APPEND vkw_warning_flags "-Werror=${warning}")
+        endforeach()
+    endif()
+endif()
+function(vkw_project_warnings target)
+    target_compile_options(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${vkw_warning_flags}>")
+endfunction()

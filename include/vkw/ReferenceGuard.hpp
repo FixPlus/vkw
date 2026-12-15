@@ -100,6 +100,18 @@ public:
 
 class ReferenceGuard : virtual public ReferenceGuardImpl {
 public:
+  ReferenceGuard() = default;
+  ReferenceGuard(const ReferenceGuard &) = default;
+  ReferenceGuard(ReferenceGuard &&another) noexcept
+      : ReferenceGuardImpl(std::move(another)) {}
+  ReferenceGuard &operator=(const ReferenceGuard &another) {
+    ReferenceGuardImpl::operator=(another);
+    return *this;
+  }
+  ReferenceGuard &operator=(ReferenceGuard &&another) noexcept {
+    ReferenceGuardImpl::operator=(std::move(another));
+    return *this;
+  }
 };
 
 #else

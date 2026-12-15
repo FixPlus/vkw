@@ -27,27 +27,27 @@ public:
   VkBufferUsageFlags usage() const noexcept { return m_createInfo.usage; }
 
   bool canBeCopySrc() const noexcept {
-    return m_createInfo.usage & VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+    return (m_createInfo.usage & VK_BUFFER_USAGE_TRANSFER_SRC_BIT) != 0;
   }
 
   bool canBeCopyDst() const noexcept {
-    return m_createInfo.usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    return (m_createInfo.usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT) != 0;
   }
 
   bool isVertexBuffer() const noexcept {
-    return m_createInfo.usage & VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+    return (m_createInfo.usage & VK_BUFFER_USAGE_VERTEX_BUFFER_BIT) != 0;
   }
 
   bool isIndexBuffer() const noexcept {
-    return m_createInfo.usage & VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+    return (m_createInfo.usage & VK_BUFFER_USAGE_INDEX_BUFFER_BIT) != 0;
   }
 
   bool isUniformBuffer() const noexcept {
-    return m_createInfo.usage & VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+    return (m_createInfo.usage & VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT) != 0;
   }
 
   bool isStorageBuffer() const noexcept {
-    return m_createInfo.usage & VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    return (m_createInfo.usage & VK_BUFFER_USAGE_STORAGE_BUFFER_BIT) != 0;
   }
 
 protected:

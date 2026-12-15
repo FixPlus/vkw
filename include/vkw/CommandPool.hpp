@@ -20,14 +20,14 @@ public:
 
                           return createInfo;
                         }()),
-        m_queueFamily(queueFamily), m_createFlags(flags) {}
+        m_createFlags(flags), m_queueFamily(queueFamily) {}
 
   bool canResetCommandBuffer() const noexcept {
-    return m_createFlags & VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    return (m_createFlags & VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT) != 0;
   }
 
   bool transientAllocations() const noexcept {
-    return m_createFlags & VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+    return (m_createFlags & VK_COMMAND_POOL_CREATE_TRANSIENT_BIT) != 0;
   }
 
   uint32_t queueFamilyIndex() const noexcept { return m_queueFamily; }
