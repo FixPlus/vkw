@@ -267,7 +267,7 @@ private:
   };
 
   struct PassEnder {
-    void operator()(VkCommandBuffer buffer) {
+    void operator()(VkCommandBuffer buffer) noexcept {
       if (!buffer)
         return;
       if (!isSecondary)
@@ -277,7 +277,8 @@ private:
         else
           symbols->vkCmdEndRenderPass(buffer);
       else
-        VK_CHECK_RESULT(symbols->vkEndCommandBuffer(buffer));
+        if (auto result = symbols->vkEndCommandBuffer(buffer); result != VK_SUCCESS)
+          irrecoverableError(VulkanError{result, __FILE__, __LINE__});
     }
     DeviceCore<1, 0> const *symbols;
     bool isSecondary;
@@ -412,9 +413,10 @@ public:
 
 private:
   struct RecordEnder {
-    void operator()(PrimaryCommandBuffer *buffer) {
+    void operator()(PrimaryCommandBuffer *buffer) noexcept {
       if (buffer)
-        symbols->vkEndCommandBuffer(*buffer);
+        if (auto result = symbols->vkEndCommandBuffer(*buffer); result != VK_SUCCESS)
+          irrecoverableError(VulkanError{result, __FILE__, __LINE__});
     }
     DeviceCore<1, 0> const *symbols;
   };

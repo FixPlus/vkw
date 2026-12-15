@@ -1,8 +1,23 @@
+#define STRINGIFY(value) 91
 #include <vkw/CommandRecorder.hpp>
 #include <vkw/Queue.hpp>
 #include <vkw/StagingBuffer.hpp>
 #include <vkw/UniformBuffer.hpp>
 #include <array>
+
+static_assert(STRINGIFY(application_macro) == 91);
+#undef STRINGIFY
+#ifdef VKW_LAYER_MAP_ENTRY
+#error Public headers leaked a private layer-map macro
+#endif
+
+template <typename T> concept BufferPayload = requires { typename vkw::Buffer<T>; };
+static_assert(BufferPayload<uint32_t>);
+static_assert(!BufferPayload<std::string>);
+static_assert(!std::is_copy_constructible_v<vkw::CompiledInstanceCreateInfo>);
+static_assert(!std::is_move_constructible_v<vkw::CompiledInstanceCreateInfo>);
+static_assert(!noexcept(vkw::LogicError("allocation may fail")));
+static_assert(noexcept(std::declval<vkw::GraphicsPipelineCreateInfo &>().addDynamicState(VK_DYNAMIC_STATE_VIEWPORT)) == vkw::ExceptionsDisabled);
 
 struct Vertex : vkw::AttributeBase<vkw::VertexAttributeType::VEC2F> { float xy[2]; };
 static_assert(vkw::AttributeArray<Vertex>);

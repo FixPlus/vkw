@@ -11,7 +11,7 @@ namespace vkw {
 
 class ReferenceGuardError final : public Error {
 public:
-  explicit ReferenceGuardError(unsigned strongReferenceLeft) noexcept
+  explicit ReferenceGuardError(unsigned strongReferenceLeft)
       : Error(std::string("Number of strong references left: ")
                   .append(std::to_string(strongReferenceLeft))){};
   std::string_view codeString() const noexcept override {

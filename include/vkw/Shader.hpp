@@ -10,7 +10,7 @@ namespace vkw {
 
 class BadShaderModule : public Error {
 public:
-  BadShaderModule(std::string_view what) noexcept : Error(what) {}
+  BadShaderModule(std::string_view what) : Error(what) {}
   std::string_view codeString() const noexcept override {
     return "Bad shader module";
   }

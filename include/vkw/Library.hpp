@@ -53,7 +53,7 @@ public:
   ApiVersionUnsupported(std::string_view details, ApiVersion lastSupported,
                         ApiVersion unsupported,
                         CompatibilityFactor compatibility =
-                            CompatibilityFactor::SEM_VERSION) noexcept
+                            CompatibilityFactor::SEM_VERSION)
       : Error([&]() {
           std::stringstream msg;
           msg << details << ": " << unsupported << " is unsupported ("
@@ -103,7 +103,7 @@ public:
 
 class VulkanLoadError : public Error {
 public:
-  VulkanLoadError(std::string_view details) noexcept : Error(details){};
+  VulkanLoadError(std::string_view details) : Error(details){};
 
   std::string_view codeString() const noexcept override {
     return "Vulkan load error";
@@ -225,7 +225,7 @@ public:
     }
   }
 
-  bool hasLayer(layer layerId) const noexcept {
+  bool hasLayer(layer layerId) const noexcept(ExceptionsDisabled) {
     std::string_view layerName = LayerName(layerId);
     return std::any_of(m_layer_properties.begin(), m_layer_properties.end(),
                        [&layerName](VkLayerProperties const &layer) {
@@ -248,7 +248,7 @@ public:
     return *found;
   }
 
-  bool hasInstanceExtension(ext extensionId) const noexcept {
+  bool hasInstanceExtension(ext extensionId) const noexcept(ExceptionsDisabled) {
 
     std::string_view name = ExtensionName(extensionId);
 
@@ -290,9 +290,10 @@ public:
     return ApiVersion{encoded};
   }
 
-  static const char *ExtensionName(ext id) noexcept {
+  static const char *ExtensionName(ext id) noexcept(ExceptionsDisabled) {
     auto index = static_cast<unsigned>(id);
-    assert(index < sizeof(ExtensionNames) / sizeof(const char *));
+    if (index >= sizeof(ExtensionNames) / sizeof(const char *))
+      postError(LogicError("Invalid extension identifier"));
 
     return ExtensionNames[static_cast<unsigned>(id)];
   }
@@ -322,9 +323,10 @@ public:
     return found != end;
   }
 
-  static const char *LayerName(layer id) noexcept {
+  static const char *LayerName(layer id) noexcept(ExceptionsDisabled) {
     auto index = static_cast<unsigned>(id);
-    assert(index < sizeof(LayerNames) / sizeof(const char *));
+    if (index >= sizeof(LayerNames) / sizeof(const char *))
+      postError(LogicError("Invalid layer identifier"));
     return LayerNames[static_cast<unsigned>(id)];
   }
 
@@ -373,19 +375,20 @@ public:
 
 private:
   static constexpr inline const char *ExtensionNames[] = {
-#define STRINGIFY(X) #X
+#define VKW_STRINGIFY_DETAIL(X) #X
 #define VKW_DUMP_EXTENSION_MAP
-#define VKW_EXTENSION_ENTRY(X) STRINGIFY(VK_##X),
+#define VKW_EXTENSION_ENTRY(X) VKW_STRINGIFY_DETAIL(VK_##X),
 #include "vkw/SymbolTable.inc"
 #undef VKW_EXTENSION_ENTRY
 #undef VKW_DUMP_EXTENSION_MAP
   };
 
   static constexpr inline const char *LayerNames[] = {
-#define VKW_LAYER_MAP_ENTRY(X) STRINGIFY(VK_LAYER_##X),
+#define VKW_LAYER_MAP_ENTRY(X) VKW_STRINGIFY_DETAIL(VK_LAYER_##X),
 #include "vkw/LayerMap.inc"
-#undef VKW_EXTENSION_ENTRY
+#undef VKW_LAYER_MAP_ENTRY
   };
+#undef VKW_STRINGIFY_DETAIL
 
   std::unique_ptr<VulkanLibraryLoader> m_loader;
   cntr::vector<VkLayerProperties, 10> m_layer_properties;

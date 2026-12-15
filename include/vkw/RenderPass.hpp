@@ -162,8 +162,10 @@ private:
 
 class RenderPassCreateInfoBuilder {
 public:
-  RenderPassCreateInfoBuilder(unsigned maxSubpasses) noexcept
+  RenderPassCreateInfoBuilder(unsigned maxSubpasses) noexcept(ExceptionsDisabled)
       : m_maxSubpasses(maxSubpasses) {
+    if (!maxSubpasses)
+      postError(LogicError("Render-pass subpass capacity must be nonzero"));
     m_subpasses.reserve(maxSubpasses);
   }
 
@@ -181,8 +183,8 @@ public:
   }
 
   SubpassDescription &addSubpass() noexcept(ExceptionsDisabled) {
-    /// TODO: may be postError() ?
-    assert(m_subpasses.size() < m_maxSubpasses);
+    if (m_subpasses.size() >= m_maxSubpasses)
+      postError(LogicError("Render-pass subpass capacity exceeded"));
     return m_subpasses.emplace_back();
   }
 
@@ -191,11 +193,16 @@ public:
       VkPipelineStageFlags srcStageMask, VkPipelineStageFlags dstStageMask,
       VkAccessFlags srcAccessMask, VkAccessFlags dstAccessMask,
       VkDependencyFlags dependencyFlags) noexcept(ExceptionsDisabled) {
+    auto index = [this](const SubpassDescription *subpass) -> uint32_t {
+      if (!subpass) return VK_SUBPASS_EXTERNAL;
+      for (uint32_t i = 0; i < m_subpasses.size(); ++i)
+        if (&m_subpasses[i] == subpass) return i;
+      postError(LogicError("Dependency subpass does not belong to this builder"));
+    };
+    auto src = index(a), dst = index(b);
+    if (src == VK_SUBPASS_EXTERNAL && dst == VK_SUBPASS_EXTERNAL)
+      postError(LogicError("Dependency must reference at least one subpass"));
     auto &res = m_deps.emplace_back();
-    /// TODO: add assertions/errors if a or b do not come from m_subpasses and
-    /// are not null.
-    unsigned src = a ? a - m_subpasses.data() : VK_SUBPASS_EXTERNAL;
-    unsigned dst = b ? b - m_subpasses.data() : VK_SUBPASS_EXTERNAL;
     res.srcSubpass = src;
     res.dstSubpass = dst;
     res.srcStageMask = srcStageMask;

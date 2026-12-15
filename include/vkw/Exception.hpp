@@ -13,7 +13,7 @@ namespace vkw {
 
 class Error : public std::runtime_error {
 public:
-  explicit Error(std::string_view what) noexcept
+  explicit Error(std::string_view what)
       : std::runtime_error(std::string(what)) {}
 
   virtual std::string_view codeString() const noexcept = 0;
@@ -21,7 +21,7 @@ public:
 
 class LogicError : public Error {
 public:
-  LogicError(std::string_view what) noexcept : Error(what) {}
+  LogicError(std::string_view what) : Error(what) {}
 
   std::string_view codeString() const noexcept override {
     return "logic error";
@@ -31,7 +31,7 @@ public:
 class PositionalError : public Error {
 public:
   PositionalError(std::string_view what, std::string_view filename,
-                  uint32_t line) noexcept
+                  uint32_t line)
       : Error([&]() {
           std::stringstream ss;
           ss << what << "\n in file " << filename << " on line "
