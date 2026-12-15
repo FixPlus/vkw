@@ -10,6 +10,7 @@
   boost191,
   gtest,
   spirv-tools,
+  swiftshader,
   spirv-headers,
   vulkan-headers,
   vulkan-memory-allocator,
@@ -86,6 +87,40 @@ let
     '';
   };
 
+  # Use the same pinned driver source as the Linux tests, rebuilt for Windows.
+  swiftshaderMsvc = mkMsvcDerivation {
+    pname = "swiftshader-windows-msvc";
+    inherit (swiftshader) src version postPatch;
+    # llvm-rc invokes clang for preprocessing the Windows version resource.
+    nativeBuildInputs = [ cmake ninja python3 llvmPackages.clang-unwrapped ];
+    configurePhase = ''
+      runHook preConfigure
+      unset CC CXX CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+      cmake -S . -B build-msvc -G Ninja ${commonFlags} \
+        -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+        "-DCMAKE_RC_FLAGS=-I${windowsSdk}/sdk/include/um -I${windowsSdk}/sdk/include/shared -I${windowsSdk}/sdk/include/ucrt" \
+        -DSWIFTSHADER_BUILD_TESTS=OFF \
+        -DSWIFTSHADER_BUILD_BENCHMARKS=OFF \
+        -DSWIFTSHADER_WARNINGS_AS_ERRORS=OFF \
+        -DMARL_BUILD_TESTS=OFF \
+        -DMARL_BUILD_EXAMPLES=OFF
+      runHook postConfigure
+    '';
+    buildPhase = ''
+      runHook preBuild
+      cmake --build build-msvc --target vk_swiftshader --parallel "$NIX_BUILD_CORES"
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+      mkdir -p "$out/bin" "$out/share/licenses/swiftshader"
+      cp build-msvc/Windows/*vk_swiftshader.dll "$out/bin/"
+      cp build-msvc/Windows/vk_swiftshader_icd.json "$out/bin/"
+      cp LICENSE.txt "$out/share/licenses/swiftshader/"
+      runHook postInstall
+    '';
+  };
+
   spirvToolsMsvc = mkMsvcDerivation {
     pname = "spirv-tools-windows-msvc";
     inherit (spirv-tools) src version;
@@ -116,6 +151,7 @@ mkMsvcDerivation {
       -DCMAKE_INSTALL_PREFIX="$out" \
       "-DCMAKE_PREFIX_PATH=${spirvToolsMsvc};${gtestMsvc}" \
       -DBUILD_TESTING=ON \
+      -DVKW_TEST_SWIFTSHADER_ICD=${swiftshaderMsvc}/bin/vk_swiftshader_icd.json \
       -DVKW_VMA_INCLUDE_DIR=${vulkan-memory-allocator}/include \
       -DVULKAN_REGISTRY_LOCATION=${vulkan-headers}/share/vulkan/registry \
       -DVULKAN_LAYER_DESC_LOCATION=${vulkan-validation-layers}/share/vulkan/explicit_layer.d \
@@ -132,6 +168,8 @@ mkMsvcDerivation {
     mkdir -p "$tests/bin"
     cp build-msvc/bin/vkw_unit_tests.exe "$tests/bin/"
     cp "$out/bin/vkwrt.dll" "$tests/bin/"
+    cp ${swiftshaderMsvc}/bin/* "$tests/bin/"
+    cp -R ${swiftshaderMsvc}/share "$tests/"
     cp test/unit/CTestTestfile.cmake "$tests/CTestTestfile.cmake"
     runHook postInstall
   '';
@@ -153,7 +191,7 @@ mkMsvcDerivation {
   '';
 
   passthru = {
-    inherit toolchain spirvToolsMsvc gtestMsvc;
+    inherit toolchain spirvToolsMsvc gtestMsvc swiftshaderMsvc;
     targetTriple = "x86_64-pc-windows-msvc";
   };
 

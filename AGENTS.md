@@ -68,7 +68,8 @@ nix flake check -L
 `build/nix-linux` links to the installed runtime, headers, and CMake package.
 The host-system checks build the library, run its GoogleTest suite through
 CTest, and run the installed consumer with default options and with exceptions
-disabled/reference guard enabled. Both configurations run the unit tests.
+disabled/reference guard enabled. Both configurations run the unit tests with
+SwiftShader's CPU Vulkan driver, without GPU access.
 Successful builds/checks are cached; relevant source changes trigger rebuilds.
 `nix flake check` builds the derivations declared under `checks.<system>` in
 `flake.nix`; the package's `checkPhase` invokes CTest, which discovers the tests
@@ -105,8 +106,25 @@ Add new `TEST` cases under `test/unit`, and list additional source files on the
 `vkw_unit_tests` target. CTest discovers cases when tests run (`PRE_TEST`), so
 cross-compilation never executes a Windows binary during the build. Use
 `ctest --test-dir build/nix-dev -L unit --output-on-failure` to select unit tests.
-The starter test constructs `vkw::Library` and queries the loader's API version;
-it creates no Vulkan instance or device and needs no GPU.
+The starter test constructs `vkw::Library` and queries the loader's API version.
+The device test creates an instance/device, fills a buffer via a submitted
+command buffer, and checks mapped memory after synchronization. It asserts the
+selected device is SwiftShader when configured for it, so a host GPU fallback
+fails the test. These tests are headless and need no physical GPU.
+
+`nix develop` supplies `VKW_TEST_SWIFTSHADER_ICD`; CMake uses it as the default
+for the cache variable of the same name. CTest sets `VK_DRIVER_FILES` for each
+test only. Existing applications/examples keep normal driver selection.
+Outside Nix, configure `-DVKW_TEST_SWIFTSHADER_ICD=/absolute/path/to/vk_swiftshader_icd.json`
+using a target-platform SwiftShader build. Explicitly set this cache variable
+to an empty string to test a system driver instead (a working ICD is required).
+Reconfigure existing build directories when changing the driver path.
+
+The pinned Linux SwiftShader artifact has an executable-stack flag that modern
+glibc rejects during `dlopen`. The flake's test-driver derivation copies the
+cached ICD, clears this flag with pinned `patchelfUnstable`, and rewrites its
+manifest. SwiftShader is a test dependency, absent from vkw's installed runtime
+closure. The Windows test driver is rebuilt from the same pinned source.
 
 ## Cross-build Windows and run the Nix checks
 
@@ -125,8 +143,11 @@ The Windows output contains `bin/vkwrt.dll`, `lib/vkwrt.lib`, headers, and CMake
 exports. Its install check cross-compiles and links `nix/tests` against that
 installed package and inspects the PE imports. **That Nix check does not execute
 the Windows consumer or unit tests.** The separate `tests` output retains
-`vkw_unit_tests.exe`, `vkwrt.dll`, and a relocatable CTest entry point. Use the
-next procedure for runtime testing.
+`vkw_unit_tests.exe`, `vkwrt.dll`, the Windows SwiftShader DLL/manifest, and a
+relocatable CTest entry point. The first build also compiles SwiftShader's
+bundled LLVM backend; subsequent builds reuse its cached output. Its recipe
+provides SDK resource-header paths and native Clang on PATH for llvm-rc
+preprocessing. Use the next procedure for runtime testing.
 
 ## Run the cross-compiled tests through WSL Windows interop
 
@@ -142,16 +163,28 @@ Run the actual Nix-built unit tests from the prepared WSL shell:
 tests_pkg=$(VKW_ACCEPT_MSVC_LICENSE=1 nix build --impure --no-link --print-out-paths \
   '.#vkw-windows-msvc^tests')
 mkdir -p build/wsl-cross-unit-tests
-cp -R "$tests_pkg"/. build/wsl-cross-unit-tests/
+chmod -R u+w build/wsl-cross-unit-tests
+cp -R --no-preserve=mode "$tests_pkg"/. build/wsl-cross-unit-tests/
 nix develop --command ctest --test-dir build/wsl-cross-unit-tests \
   --output-on-failure --no-tests=error
 ```
 
-This bundle runs all GoogleTest cases as one CTest test (`vkw.unit`). For case
-filtering, run `build/wsl-cross-unit-tests/bin/vkw_unit_tests.exe` with
-`--gtest_filter=LibraryTest.*`. The native source-build CTest entry point lists
-individual cases. The bundle contains no Linux libraries; its GoogleTest is
-statically linked and uses the same `/MD` CRT as the runtime.
+This bundle runs all GoogleTest cases as one CTest test (`vkw.unit`). Its CTest
+entry point selects the bundled SwiftShader manifest using a path relative to
+the test's working directory (the bundle root). `WSLENV` forwards
+`VK_DRIVER_FILES` to Windows without path translation. Keep the manifest beside
+its driver DLL. The bundle contains no Linux libraries; its
+GoogleTest is statically linked and uses the same `/MD` CRT as the runtime.
+The native source-build CTest entry point lists individual cases.
+
+For direct execution/filtering from PowerShell, initialize `REPO_ROOT` as above:
+
+```powershell
+$unitTestBin = Join-Path $env:REPO_ROOT 'build\wsl-cross-unit-tests\bin'
+$env:VK_DRIVER_FILES = Join-Path $unitTestBin 'vk_swiftshader_icd.json'
+& (Join-Path $unitTestBin 'vkw_unit_tests.exe') --gtest_filter=DeviceTest.*
+if ($LASTEXITCODE -ne 0) { throw "Unit tests failed with exit code $LASTEXITCODE" }
+```
 
 To additionally rebuild and run the installed-consumer smoke test:
 

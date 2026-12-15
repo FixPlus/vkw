@@ -12,7 +12,22 @@
       systems = [ "x86_64-linux" "aarch64-linux" ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
       pkgsFor = system: import nixpkgs { inherit system; };
-      packageFor = pkgs: pkgs.callPackage ./nix/package.nix { };
+      # The pinned Linux ICD is marked as requiring an executable stack (from
+      # bundled assembly). Modern glibc rejects dlopen of it. Keep the cached
+      # build, clear that flag, and point a test-only manifest at the copy.
+      swiftshaderTestDriverFor = pkgs: pkgs.runCommand "swiftshader-tests-${pkgs.swiftshader.version}" {
+        nativeBuildInputs = [ pkgs.patchelfUnstable pkgs.jq ];
+      } ''
+        install -Dm755 ${pkgs.swiftshader}/lib/libvk_swiftshader.so "$out/lib/libvk_swiftshader.so"
+        ${pkgs.patchelfUnstable}/bin/patchelf --clear-execstack "$out/lib/libvk_swiftshader.so"
+        mkdir -p "$out/share/vulkan/icd.d"
+        jq --arg driver "$out/lib/libvk_swiftshader.so" '.ICD.library_path = $driver' \
+          ${pkgs.swiftshader}/share/vulkan/icd.d/vk_swiftshader_icd.json \
+          > "$out/share/vulkan/icd.d/vk_swiftshader_icd.json"
+      '';
+      packageFor = pkgs: pkgs.callPackage ./nix/package.nix {
+        swiftshader = swiftshaderTestDriverFor pkgs;
+      };
       # Reading this flag requires --impure. Linux-only builds remain pure and
       # never accept or download the Microsoft SDK on the user's behalf.
       msvcLicenseAccepted = builtins.getEnv "VKW_ACCEPT_MSVC_LICENSE" == "1";
@@ -72,6 +87,7 @@
             inputsFrom = [ vkw ];
             VULKAN_REGISTRY_LOCATION = "${pkgs.vulkan-headers}/share/vulkan/registry";
             VULKAN_LAYER_DESC_LOCATION = "${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d";
+            VKW_TEST_SWIFTSHADER_ICD = "${swiftshaderTestDriverFor pkgs}/share/vulkan/icd.d/vk_swiftshader_icd.json";
             shellHook = ''
               export LD_LIBRARY_PATH=${pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
             '';

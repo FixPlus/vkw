@@ -141,68 +141,79 @@ Use `ctest --test-dir build/nix -L unit --output-on-failure` to run unit tests.
 For Visual Studio builds, add `-C Release` to the CTest command.
 
 The starter `LibraryTest.InitializesWithDefaultLoader` constructs `vkw::Library`
-and queries the loader's API version. It requires a working Vulkan loader,
-but creates no instance/device and needs no physical GPU. Linux `nix build` and
-`nix flake check -L` run this suite in the package's `checkPhase`. The flake checks
-cover both default options and exceptions disabled/reference guard enabled,
-alongside the existing installed-consumer smoke tests.
+and queries the loader's API version. `DeviceTest.SubmitsBufferFillAndReadsBack`
+creates a device, submits a buffer-fill command, synchronizes, and verifies all
+64 mapped words. Nix selects SwiftShader for these headless tests; they need no
+GPU, window system, or vendor driver. The device test verifies SwiftShader's
+identity to catch accidental fallback to hardware.
+
+Linux `nix build` and `nix flake check -L` run this suite in the package's
+`checkPhase`. Both default options and exceptions disabled/reference guard
+enabled are covered, alongside the existing installed-consumer smoke tests.
 
 The Windows cross-build compiles GoogleTest with the same MSVC-ABI toolchain
 and `/MD` CRT, but does not execute target binaries in Nix's build sandbox. Its
-separate `tests` output contains a runnable unit-test bundle. From WSL, with the
-checkout on a Windows-accessible drive and Windows interop enabled:
+separate `tests` output contains the test executable, vkw runtime, and a
+Windows-built SwiftShader driver/manifest from the same pinned source. From WSL,
+with the checkout on a Windows-accessible drive and Windows interop enabled:
 
 ```bash
 tests_pkg=$(VKW_ACCEPT_MSVC_LICENSE=1 nix build --impure --no-link --print-out-paths \
   '.#vkw-windows-msvc^tests')
 mkdir -p build/wsl-cross-unit-tests
-cp -R "$tests_pkg"/. build/wsl-cross-unit-tests/
+chmod -R u+w build/wsl-cross-unit-tests
+cp -R --no-preserve=mode "$tests_pkg"/. build/wsl-cross-unit-tests/
 nix develop --command ctest --test-dir build/wsl-cross-unit-tests \
   --output-on-failure --no-tests=error
 ```
 
-This bundle runs the full GoogleTest suite as one CTest test. For individual
-case filtering, invoke `build/wsl-cross-unit-tests/bin/vkw_unit_tests.exe` with
-`--gtest_filter=LibraryTest.*`. Windows must provide `vulkan-1.dll` and the
-Microsoft Visual C++ Redistributable. See [AGENTS.md](AGENTS.md) for WSL setup
-and the additional installed-consumer cross-test procedure.
+This bundle runs the full GoogleTest suite as one CTest test and selects its
+bundled driver. CTest forwards the relative manifest path to Windows using
+`WSLENV`; the test's working directory is the bundle root. Windows must provide
+`vulkan-1.dll` and the Microsoft Visual
+C++ Redistributable; it needs no hardware Vulkan ICD. The first cross-build also
+compiles SwiftShader's bundled LLVM backend. See [AGENTS.md](AGENTS.md) for WSL
+setup, direct PowerShell execution/filtering, and the installed-consumer test.
 
-### Testing Vulkan devices without a GPU
+### SwiftShader test driver
 
-The normal Vulkan loader can load a test driver: set `VK_DRIVER_FILES` to the
-absolute path of its ICD JSON manifest. This overrides normal driver discovery;
-`VK_ICD_FILENAMES` is the deprecated equivalent. The manifest names the driver's
-shared library. See the [loader driver interface](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderDriverInterface.md#overriding-the-default-driver-discovery).
+[SwiftShader](https://github.com/google/swiftshader) implements Vulkan 1.3 on the
+CPU, including real shader execution. The flake pins its source through Nixpkgs
+(currently revision `3d536c0fc62b1cdea0f78c3c38d79be559855b88`, dated 2025-10-15).
+It supplies SwiftShader only to tests and development builds, leaving the
+installed vkw package's runtime dependencies unchanged.
 
-[Khronos Vulkan-Tools' mock ICD](https://github.com/KhronosGroup/Vulkan-Tools/tree/main/icd)
-is a suitable next fixture for device enumeration, capability handling, and
-resource creation/destruction tests through the real loader. Its documented
-baseline is a null driver with a fixed simulated device configuration. It does
-not execute shaders or produce rendering results; its README lists call/parameter
-expectation tracking as future work, so it is not a GoogleMock replacement.
-Build the `VkICD_mock_icd` target from a Vulkan-Tools revision matching the test
-headers and retain its generated `VkICD_mock_icd.json` beside the driver library.
-For Linux, after building that ICD:
+CTest selects the driver with the loader's
+[`VK_DRIVER_FILES`](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderDriverInterface.md#overriding-the-default-driver-discovery)
+override. `nix develop` supplies `VKW_TEST_SWIFTSHADER_ICD`, which initializes the
+CMake cache variable of the same name. For builds outside Nix, install/build a
+SwiftShader driver for the target platform and configure:
 
 ```bash
-VK_DRIVER_FILES="$MOCK_ICD_DIR/VkICD_mock_icd.json" \
-  nix develop --command ctest --test-dir build/nix --output-on-failure
+cmake -S . -B build/local \
+  -DVKW_TEST_SWIFTSHADER_ICD="$SWIFTSHADER_DIR/vk_swiftshader_icd.json"
+cmake --build build/local
+ctest --test-dir build/local --output-on-failure
 ```
 
-`MOCK_ICD_DIR` must be an absolute path to the mock driver's output directory.
-Windows tests need a Windows-built ICD DLL and a Windows manifest path; a Linux
-`.so` cannot be used by a Windows executable. When launching from WSL, forward
-`VK_DRIVER_FILES` using `WSLENV`'s `/p` translation, or set it in PowerShell before
-running the test executable. The current starter test does not require this ICD;
-packaging and exercising the mock driver is future work.
+`SWIFTSHADER_DIR` is the absolute driver output directory. The manifest must
+reference its matching shared library; Windows executables require a Windows
+DLL and manifest path. Reconfigure the cache when changing driver paths. Set
+`-DVKW_TEST_SWIFTSHADER_ICD=` explicitly to use a system ICD for manual testing.
+The override is applied to test processes, so examples and downstream users
+retain normal Vulkan driver discovery.
 
-For tests that check actual shader or image results, consider
-[SwiftShader](https://github.com/google/swiftshader), a CPU Vulkan implementation
-available on Linux and Windows, selected through its `vk_swiftshader_icd.json`.
-For narrowly controlled symbol/failure tests, the existing
-`vkw::VulkanLibraryLoader` injection interface can supply a fake
-`vkGetInstanceProcAddr` directly; that approach bypasses the system loader/ICD
-and tests a different boundary.
+The pinned Linux binary has an executable-stack flag that modern glibc rejects.
+The flake makes a test-only copy, clears that flag using pinned ELF tooling,
+and rewrites its manifest to reference the copy. The Windows bundle keeps its
+manifest beside the driver DLL so it remains relocatable.
+
+Future shader/rendering tests can use this driver without GPU access. Tests
+must request capabilities supported by SwiftShader; hardware-specific features
+and presentation/display integration still need separate coverage. For targeted
+API failure injection, `vkw::VulkanLibraryLoader` can supply fake entry points;
+[Khronos' mock ICD](https://github.com/KhronosGroup/Vulkan-Tools/tree/main/icd)
+is another option for testing API behavior without executing shaders.
 
 ## Building directly on Windows with MSVC
 
