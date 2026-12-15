@@ -5,7 +5,7 @@ find_package(vkw 0.0.4 CONFIG REQUIRED)
 option(VKW_EXPECT_EXCEPTIONS "Expected public exception setting" ON)
 option(VKW_EXPECT_REFERENCE_GUARD "Expected public reference guard setting" OFF)
 
-add_executable(consumer main.cpp)
+add_executable(consumer main.cpp validation_a.cpp validation_b.cpp)
 target_link_libraries(consumer PRIVATE vkw::vkwrt)
 target_compile_definitions(consumer PRIVATE
         VKW_EXPECT_EXCEPTIONS=$<BOOL:${VKW_EXPECT_EXCEPTIONS}>

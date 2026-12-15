@@ -9,7 +9,12 @@ static_assert(VKW_EXPECT_REFERENCE_GUARD);
 static_assert(!VKW_EXPECT_REFERENCE_GUARD);
 #endif
 
+bool validationFromA();
+bool validationFromB();
+
 int main() {
+  if (!validationFromA() || !validationFromB())
+    return 4;
   uint32_t major = 0, minor = 0, revision = 0;
   vkw_getRuntimeVersion(&major, &minor, &revision);
   if (major != 0 || minor != 0 || revision != 4)
