@@ -8,7 +8,16 @@
 class DeviceFixture : public testing::Test {
 protected:
   const vkw::Library library;
-  const vkw::Instance instance{library, {}};
+  const vkw::Instance instance;
+  vkw::ApiVersion requestedVersion;
+  bool dynamicRendering;
+
+  explicit DeviceFixture(vkw::ApiVersion version = {1, 0, 0}, bool dynamic = false)
+      : instance(library, [&] {
+          vkw::InstanceCreateInfo info;
+          info.requestApiVersion(version);
+          return info;
+        }()), requestedVersion(version), dynamicRendering(dynamic) {}
   std::unique_ptr<vkw::Device> device;
   uint32_t familyIndex = 0;
 
@@ -23,6 +32,11 @@ protected:
                   .find("SwiftShader"), std::string_view::npos);
 #endif
     auto physical = std::move(devices.front());
+    physical.requestApiVersion(requestedVersion);
+    if (dynamicRendering) {
+      ASSERT_TRUE(physical.isFeatureSupported(vkw::PhysicalDevice::feature_v13::dynamicRendering));
+      physical.enableFeature(vkw::PhysicalDevice::feature_v13::dynamicRendering);
+    }
     auto families = physical.queueFamilies();
     auto family = std::ranges::find_if(families, [](const auto &candidate) {
       return candidate.queueCount() && candidate.graphics() && candidate.compute();
