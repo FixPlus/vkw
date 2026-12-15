@@ -130,9 +130,9 @@ public:
   void map() noexcept(ExceptionsDisabled) override {
     if (m_allocInfo.pMappedData || m_mustUnmap())
       return;
-    m_setMustUnmap(true);
     VK_CHECK_RESULT(vmaMapMemory(m_allocator(), m_allocation.get(),
                                  &m_allocInfo.pMappedData));
+    m_setMustUnmap(true);
   }
   void unmap() noexcept override {
     if (!m_allocInfo.pMappedData || !m_mustUnmap())

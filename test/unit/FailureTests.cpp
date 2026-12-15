@@ -1,0 +1,240 @@
+#include <gtest/gtest.h>
+#include <vkw/Buffer.hpp>
+#include <vkw/CommandRecorder.hpp>
+#include "RenderTarget.hpp"
+#include "DeviceFixture.hpp"
+#include "DispatchOverride.hpp"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string_view>
+
+namespace {
+#ifndef VKW_ENABLE_EXCEPTIONS
+void reportFatal(const vkw::Error &error) {
+  auto code = error.codeString();
+  std::fprintf(stderr, "%.*s: %s", int(code.size()), code.data(), error.what());
+  std::fflush(stderr);
+  std::_Exit(82);
+}
+#endif
+
+template <typename Error, typename Function>
+void expectError(Function &&function, const char *diagnostic) {
+#ifdef VKW_ENABLE_EXCEPTIONS
+  try {
+    function();
+    ADD_FAILURE() << "Expected wrapper error";
+  } catch (const Error &error) {
+    EXPECT_NE(std::string_view(error.what()).find(diagnostic), std::string_view::npos);
+  }
+#else
+  // Re-exec rather than fork-only: driver-backed cases may have worker threads.
+  auto style = ::testing::FLAGS_gtest_death_test_style;
+  ::testing::FLAGS_gtest_death_test_style = "threadsafe";
+  EXPECT_EXIT({ vkw::addIrrecoverableErrorCallback(reportFatal); function(); },
+              ::testing::ExitedWithCode(82), diagnostic);
+  ::testing::FLAGS_gtest_death_test_style = style;
+#endif
+}
+
+struct FakeState {
+  bool nullProcedure = false, missingGlobal = false, missingInstance = false, failCreate = false;
+  unsigned loadersDestroyed = 0, createCalls = 0, created = 0, destroyed = 0;
+} fake;
+VKAPI_ATTR VkResult VKAPI_CALL enumerateVersion(uint32_t *version) {
+  *version = VK_API_VERSION_1_0; return VK_SUCCESS;
+}
+VKAPI_ATTR VkResult VKAPI_CALL enumerateLayers(uint32_t *count, VkLayerProperties *) {
+  *count = 0; return VK_SUCCESS;
+}
+VKAPI_ATTR VkResult VKAPI_CALL enumerateExtensions(const char *, uint32_t *count, VkExtensionProperties *) {
+  *count = 0; return VK_SUCCESS;
+}
+VKAPI_ATTR VkResult VKAPI_CALL createInstance(const VkInstanceCreateInfo *, const VkAllocationCallbacks *, VkInstance *instance) {
+  ++fake.createCalls;
+  if (fake.failCreate) { *instance = VK_NULL_HANDLE; return VK_ERROR_INITIALIZATION_FAILED; }
+  *instance = reinterpret_cast<VkInstance>(uintptr_t{1}); ++fake.created; return VK_SUCCESS;
+}
+VKAPI_ATTR void VKAPI_CALL destroyInstance(VkInstance, const VkAllocationCallbacks *) { ++fake.destroyed; }
+VKAPI_ATTR void VKAPI_CALL neverCalled() {}
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL getAddress(VkInstance instance, const char *name) {
+  if (fake.missingGlobal && std::strcmp(name, "vkEnumerateInstanceVersion") == 0) return nullptr;
+  if (instance && fake.missingInstance && std::strcmp(name, "vkEnumeratePhysicalDevices") == 0) return nullptr;
+#define ENTRY(symbol, function) if (std::strcmp(name, symbol) == 0) return reinterpret_cast<PFN_vkVoidFunction>(&function)
+  ENTRY("vkEnumerateInstanceVersion", enumerateVersion);
+  ENTRY("vkEnumerateInstanceLayerProperties", enumerateLayers);
+  ENTRY("vkEnumerateInstanceExtensionProperties", enumerateExtensions);
+  ENTRY("vkCreateInstance", createInstance);
+  ENTRY("vkDestroyInstance", destroyInstance);
+#undef ENTRY
+  // Other core entries are loaded but never invoked before the injected error.
+  return &neverCalled;
+}
+class FakeLoader final : public vkw::VulkanLibraryLoader {
+public:
+  ~FakeLoader() override { ++fake.loadersDestroyed; }
+  PFN_vkGetInstanceProcAddr getInstanceProcAddr() override { return fake.nullProcedure ? nullptr : &getAddress; }
+};
+class FakeLoaderTest : public testing::Test {
+  void SetUp() override { fake = {}; }
+};
+TEST_F(FakeLoaderTest, RejectsNullProcedureAndReleasesLoader) {
+  fake.nullProcedure = true;
+  expectError<vkw::VulkanLoadError>([] { vkw::Library library(std::make_unique<FakeLoader>()); }, "vkGetInstanceProcAddr");
+  if constexpr (!vkw::ExceptionsDisabled) EXPECT_EQ(fake.loadersDestroyed, 1u);
+}
+TEST_F(FakeLoaderTest, RejectsMissingRequiredGlobalEntry) {
+  fake.missingGlobal = true;
+  expectError<vkw::VulkanLoadError>([] { vkw::Library library(std::make_unique<FakeLoader>()); }, "vkEnumerateInstanceVersion");
+  if constexpr (!vkw::ExceptionsDisabled) EXPECT_EQ(fake.loadersDestroyed, 1u);
+}
+TEST_F(FakeLoaderTest, RejectsUnavailableExtensionBeforeCreatingHandle) {
+  vkw::Library library(std::make_unique<FakeLoader>());
+  vkw::InstanceCreateInfo info; info.requestExtension(vkw::ext::KHR_surface);
+  expectError<vkw::ExtensionUnsupported>([&] { vkw::Instance instance(library, info); }, "VK_KHR_surface");
+  EXPECT_EQ(fake.createCalls, 0u); EXPECT_EQ(fake.destroyed, 0u);
+}
+TEST_F(FakeLoaderTest, RejectsUnsupportedApiBeforeCreatingHandle) {
+  vkw::Library library(std::make_unique<FakeLoader>());
+  vkw::InstanceCreateInfo info; info.requestApiVersion({1,1,0});
+  expectError<vkw::ApiVersionUnsupported>([&] { vkw::Instance instance(library, info); }, "1.1.0");
+  EXPECT_EQ(fake.createCalls, 0u);
+}
+TEST_F(FakeLoaderTest, FailingCreateDoesNotDestroyAnUncreatedHandle) {
+  fake.failCreate = true;
+  vkw::Library library(std::make_unique<FakeLoader>());
+  expectError<vkw::VulkanError>([&] { vkw::Instance instance(library, {}); }, "ERROR_INITIALIZATION_FAILED");
+  EXPECT_EQ(fake.created, 0u); EXPECT_EQ(fake.destroyed, 0u);
+  if constexpr (!vkw::ExceptionsDisabled) EXPECT_EQ(fake.createCalls, 1u);
+}
+TEST_F(FakeLoaderTest, MissingInstanceEntryCleansPartiallyConstructedInstance) {
+  fake.missingInstance = true;
+  {
+    vkw::Library library(std::make_unique<FakeLoader>());
+    expectError<vkw::VulkanSymbolMissing>([&] { vkw::Instance instance(library, {}); }, "vkEnumeratePhysicalDevices");
+    if constexpr (!vkw::ExceptionsDisabled) {
+      EXPECT_EQ(fake.created, 1u); EXPECT_EQ(fake.destroyed, 1u);
+    }
+  }
+  EXPECT_EQ(fake.loadersDestroyed, 1u);
+}
+
+unsigned bufferDestroys = 0, poolDestroys = 0, mapCalls = 0, unmapCalls = 0;
+PFN_vkDestroyBuffer destroyBufferOriginal;
+PFN_vkDestroyCommandPool destroyPoolOriginal;
+PFN_vkGetDeviceProcAddr lookupOriginal;
+PFN_vkMapMemory mapOriginal;
+PFN_vkUnmapMemory unmapOriginal;
+bool failMapping = false;
+VKAPI_ATTR VkResult VKAPI_CALL failBuffer(VkDevice, const VkBufferCreateInfo *, const VkAllocationCallbacks *, VkBuffer *out) {
+  *out = VK_NULL_HANDLE; return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
+VKAPI_ATTR void VKAPI_CALL destroyBuffer(VkDevice device, VkBuffer buffer, const VkAllocationCallbacks *allocator) {
+  ++bufferDestroys; destroyBufferOriginal(device, buffer, allocator);
+}
+VKAPI_ATTR VkResult VKAPI_CALL failCommands(VkDevice, const VkCommandBufferAllocateInfo *, VkCommandBuffer *out) {
+  *out = VK_NULL_HANDLE; return VK_ERROR_OUT_OF_POOL_MEMORY;
+}
+VKAPI_ATTR void VKAPI_CALL destroyPool(VkDevice device, VkCommandPool pool, const VkAllocationCallbacks *allocator) {
+  ++poolDestroys; destroyPoolOriginal(device, pool, allocator);
+}
+VKAPI_ATTR VkResult VKAPI_CALL mapMemory(VkDevice device, VkDeviceMemory memory,
+    VkDeviceSize offset, VkDeviceSize size, VkMemoryMapFlags flags, void **mapped) {
+  ++mapCalls;
+  if (failMapping) { *mapped = nullptr; return VK_ERROR_MEMORY_MAP_FAILED; }
+  return mapOriginal(device, memory, offset, size, flags, mapped);
+}
+VKAPI_ATTR void VKAPI_CALL unmapMemory(VkDevice device, VkDeviceMemory memory) {
+  ++unmapCalls; unmapOriginal(device, memory);
+}
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL interceptDeviceLookup(VkDevice device, const char *name) {
+  if (std::strcmp(name, "vkMapMemory") == 0) return reinterpret_cast<PFN_vkVoidFunction>(&mapMemory);
+  if (std::strcmp(name, "vkUnmapMemory") == 0) return reinterpret_cast<PFN_vkVoidFunction>(&unmapMemory);
+  return lookupOriginal(device, name);
+}
+using FakeDispatchTest = DeviceFixture;
+unsigned endCalls = 0;
+VKAPI_ATTR VkResult VKAPI_CALL failBegin(VkCommandBuffer, const VkCommandBufferBeginInfo *) { return VK_ERROR_INITIALIZATION_FAILED; }
+VKAPI_ATTR VkResult VKAPI_CALL captureUnexpectedEnd(VkCommandBuffer) { ++endCalls; return VK_SUCCESS; }
+TEST_F(FakeDispatchTest, FailedBeginDoesNotEndUnstartedPrimaryOrSecondary) {
+  auto &core = const_cast<vkw::DeviceCore<1,0> &>(device->core<1,0>());
+  auto allocator = vkw::DeviceAllocator::createDefault(*device);
+  RenderTarget target(*device, *allocator);
+  vkw::CommandPool pool(*device, VK_COMMAND_POOL_CREATE_TRANSIENT_BIT, familyIndex);
+  vkw::PrimaryCommandBuffer primary(pool);
+  vkw::SecondaryCommandBuffer secondary(pool);
+  DispatchOverride begin(core.vkBeginCommandBuffer, &failBegin);
+  DispatchOverride end(core.vkEndCommandBuffer, &captureUnexpectedEnd);
+  endCalls = 0;
+  expectError<vkw::VulkanError>([&] { vkw::BufferRecorder recording(primary, 0); }, "ERROR_INITIALIZATION_FAILED");
+  expectError<vkw::VulkanError>([&] { vkw::RenderPassRecorder recording(secondary, target.frame); }, "ERROR_INITIALIZATION_FAILED");
+  EXPECT_EQ(endCalls, 0u);
+}
+VKAPI_ATTR void VKAPI_CALL noFeatures(VkPhysicalDevice, VkPhysicalDeviceFeatures *features) { *features = {}; }
+TEST_F(FakeDispatchTest, RejectsDeterministicallyUnavailableFeature) {
+  auto &core = const_cast<vkw::InstanceCore<1,0> &>(instance.core<1,0>());
+  DispatchOverride query(core.vkGetPhysicalDeviceFeatures, &noFeatures);
+  auto devices = vkw::PhysicalDevice::enumerate(instance);
+  ASSERT_FALSE(devices.empty());
+  auto physical = std::move(devices.front());
+  constexpr auto feature = vkw::PhysicalDevice::feature::geometryShader;
+  ASSERT_FALSE(physical.isFeatureSupported(feature));
+  expectError<vkw::PhysicalDevice::FeatureUnsupported<vkw::PhysicalDevice::feature>>(
+      [&] { physical.enableFeature(feature); }, "geometryShader");
+}
+TEST_F(FakeDispatchTest, FailedBufferCreationDoesNotDestroyOrRetainInvalidHandle) {
+  auto &core = const_cast<vkw::DeviceCore<1,0> &>(device->core<1,0>());
+  VkBufferCreateInfo info{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = 64,
+                          .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+  bufferDestroys = 0; destroyBufferOriginal = core.vkDestroyBuffer;
+  DispatchOverride destruction(core.vkDestroyBuffer, &destroyBuffer);
+  {
+    DispatchOverride failure(core.vkCreateBuffer, &failBuffer);
+    expectError<vkw::VulkanError>([&] { vkw::vk::Buffer buffer(*device, info); }, "ERROR_OUT_OF_DEVICE_MEMORY");
+  }
+  EXPECT_EQ(bufferDestroys, 0u);
+  { vkw::vk::Buffer valid(*device, info); }
+  EXPECT_EQ(bufferDestroys, 1u);
+}
+TEST_F(FakeDispatchTest, FailedCommandAllocationReleasesPoolReference) {
+  auto &core = const_cast<vkw::DeviceCore<1,0> &>(device->core<1,0>());
+  poolDestroys = 0; destroyPoolOriginal = core.vkDestroyCommandPool;
+  DispatchOverride destruction(core.vkDestroyCommandPool, &destroyPool);
+  {
+    vkw::CommandPool pool(*device, VK_COMMAND_POOL_CREATE_TRANSIENT_BIT, familyIndex);
+    {
+      DispatchOverride failure(core.vkAllocateCommandBuffers, &failCommands);
+      expectError<vkw::VulkanError>([&] { vkw::PrimaryCommandBuffer commands(pool); }, "ERROR_OUT_OF_POOL_MEMORY");
+    }
+    { vkw::PrimaryCommandBuffer valid(pool); }
+  }
+  EXPECT_EQ(poolDestroys, 1u);
+}
+TEST_F(FakeDispatchTest, FailedVmaMapCanRetryWithoutUnmappingFailedStorage) {
+  auto &core = const_cast<vkw::InstanceCore<1,0> &>(instance.core<1,0>());
+  lookupOriginal = core.vkGetDeviceProcAddr;
+  mapOriginal = device->core<1,0>().vkMapMemory;
+  unmapOriginal = device->core<1,0>().vkUnmapMemory;
+  mapCalls = unmapCalls = 0;
+  DispatchOverride lookup(core.vkGetDeviceProcAddr, &interceptDeviceLookup);
+  auto allocator = vkw::DeviceAllocator::createDefault(*device);
+  {
+    vkw::AllocationCreateInfo memory{.usage = VMA_MEMORY_USAGE_CPU_ONLY,
+                                    .requiredFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT};
+    vkw::Buffer<uint32_t> buffer(*allocator, 16, VK_BUFFER_USAGE_TRANSFER_DST_BIT, memory);
+    ASSERT_TRUE(buffer.mapped().empty());
+    failMapping = true;
+    expectError<vkw::VulkanError>([&] { buffer.map(); }, "ERROR_MEMORY_MAP_FAILED");
+    EXPECT_TRUE(buffer.mapped().empty());
+    failMapping = false;
+    buffer.map();
+    ASSERT_FALSE(buffer.mapped().empty());
+    EXPECT_EQ(mapCalls, vkw::ExceptionsDisabled ? 1u : 2u);
+    buffer.unmap();
+    EXPECT_EQ(unmapCalls, 1u);
+    EXPECT_TRUE(buffer.mapped().empty());
+  }
+  EXPECT_EQ(unmapCalls, 1u);
+}
+} // namespace

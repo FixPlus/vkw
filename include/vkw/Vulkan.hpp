@@ -15,6 +15,12 @@ namespace vkw {
 class Instance;
 class Device;
 
+class VulkanSymbolMissing final : public Error {
+public:
+  explicit VulkanSymbolMissing(std::string_view name) : Error(name) {}
+  std::string_view codeString() const noexcept override { return "Vulkan symbol missing"; }
+};
+
 template <typename Level>
   requires std::same_as<Level, VkInstance> || std::same_as<Level, VkDevice>
 class SymbolTableBase {
@@ -28,7 +34,10 @@ public:
 
 protected:
   template <typename FuncType> FuncType getProcAddrT(const char *funcName) {
-    return reinterpret_cast<FuncType>(m_getProcAddr(m_level, funcName));
+    auto function = reinterpret_cast<FuncType>(m_getProcAddr(m_level, funcName));
+    if (!function)
+      postError(VulkanSymbolMissing(funcName));
+    return function;
   }
 
 private:
