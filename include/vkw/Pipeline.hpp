@@ -651,6 +651,8 @@ private:
  *
  */
 
+// Borrows layout/shader/vertex-input objects and owns specialization bytes.
+// Vulkan views must be rebuilt after moves/assignments; serialize conversions.
 class GraphicsPipelineCreateInfo {
 private:
   template <typename Stage>
@@ -963,6 +965,8 @@ private:
  *
  */
 
+// Layout/shader references are diagnostic borrows. Specialization bytes are
+// owned; converted pointers remain borrowed views of this builder.
 class ComputePipelineCreateInfo {
 public:
   ComputePipelineCreateInfo(PipelineLayout const &layout,

@@ -14,6 +14,8 @@ namespace vkw {
 // Allocation interface heavily re-uses structures from vulkan memory allocator.
 using AllocationCreateInfo = VmaAllocationCreateInfo;
 
+// Mapping/cache methods operate on allocation-relative byte ranges. Successful
+// explicit maps must be balanced; failed maps acquire no unmap obligation.
 class DeviceAllocationBase {
 public:
   virtual VkMemoryPropertyFlags properties() const noexcept = 0;
@@ -41,6 +43,8 @@ struct DetailedAllocationStatistics {
   /// TODO: implement
 };
 
+// Allocator outlives every allocation it creates. Its device reference is a
+// lifetime diagnostic, not ownership. See docs/contracts.md for synchronization.
 class DeviceAllocator {
 public:
   DeviceAllocator(Device &device) noexcept : m_device(device){};

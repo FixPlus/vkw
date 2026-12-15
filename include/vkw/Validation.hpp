@@ -130,6 +130,8 @@ inline MsgType toType(VkDebugUtilsMessageTypeFlagsEXT type) {
 }
 } // namespace __detail
 
+// String views borrow driver payloads for the callback duration. Copy to retain.
+// User callbacks must not throw through Vulkan or race shared application state.
 struct Message {
   // This corresponds to VkDebugUtilsMessengerCallbackDataEXT
   int id;

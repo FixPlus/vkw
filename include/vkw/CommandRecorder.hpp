@@ -10,6 +10,8 @@
 
 namespace vkw {
 
+// Borrows command storage and dispatch. The buffer/device remain alive and
+// unmoved throughout recording; nested pass scopes end before BufferRecorder.
 class BasicRecorder {
 public:
   BasicRecorder(CommandBuffer &buffer)

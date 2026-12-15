@@ -49,6 +49,8 @@ public:
     return m_keeper().callbacks();
   }
 
+  // Configure before concurrent resource work. Replace only when no live
+  // allocations/Vulkan objects use the old callbacks; externally serialize.
   static void set(std::unique_ptr<HostAllocator> &&newAlloc) {
     m_keeper().update(std::move(newAlloc));
   }

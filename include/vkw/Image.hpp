@@ -84,6 +84,8 @@ inline bool operator==(VkImageViewCreateInfo const &lhs,
          lhs.viewType == rhs.viewType && lhs.components == rhs.components;
 }
 
+// A view borrows its image: destroy the view after GPU completion and before
+// the image. Framebuffers/descriptors do not transfer image ownership.
 class ImageViewBase : public ReferenceGuard {
 public:
   bool operator==(ImageViewBase const &another) const noexcept {
