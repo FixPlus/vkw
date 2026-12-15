@@ -67,7 +67,16 @@ public:
     return info;
   }
 
+  // Views borrow this storage until mutation, assignment, move or destruction.
+  // Rebuild a view after copying/moving the owner. Conversion itself does not
+  // invalidate the bytes, but get() overwrites the cached descriptor.
+  const VkSpecializationInfo &get() const noexcept {
+    m_view = static_cast<VkSpecializationInfo>(*this);
+    return m_view;
+  }
+
 private:
+  mutable VkSpecializationInfo m_view{};
   cntr::vector<VkSpecializationMapEntry, 3> m_entries;
   cntr::vector<unsigned char, 64> m_data;
 };
@@ -643,7 +652,7 @@ class GraphicsPipelineCreateInfo {
 private:
   template <typename Stage>
   using ShaderInfo =
-      std::pair<StrongReference<const Stage>, VkSpecializationInfo>;
+      std::pair<StrongReference<const Stage>, SpecializationConstants>;
   template <typename... Stage>
   using ShaderInfos = std::tuple<std::optional<ShaderInfo<Stage>>...>;
 
@@ -680,7 +689,7 @@ public:
   template <typename Stage>
   GraphicsPipelineCreateInfo &
   addShader(Stage const &shader, SpecializationConstants const &constants = {},
-            VkPipelineShaderStageCreateFlags flags = 0) noexcept {
+            VkPipelineShaderStageCreateFlags flags = 0) noexcept(ExceptionsDisabled) {
     auto &shaderInfo = m_getStage<Stage>(m_shaders);
     if (shaderInfo.has_value()) {
       VkShaderModule module = shaderInfo->first.get();
@@ -690,7 +699,7 @@ public:
                            return info.module == module;
                          });
 
-      m_shaderStages.erase(newEnd);
+      m_shaderStages.erase(newEnd, m_shaderStages.end());
     }
     VkPipelineShaderStageCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -816,20 +825,17 @@ public:
     createInfo.pVertexInputState =
         &(m_vertexInputStateCreateInfo.get().
           operator const VkPipelineVertexInputStateCreateInfo &());
-    VkSpecializationInfo info{};
     auto applySpecConstants = [this](auto &&shader) {
       if (!shader)
         return;
-      auto &&[shaderRef, specInfo] = *shader;
-      if (specInfo.mapEntryCount == 0)
-        return;
+      auto &&[shaderRef, constants] = *shader;
       VkShaderModule shadMod = shaderRef.get();
       auto foundInfo =
           std::ranges::find_if(m_shaderStages, [&shadMod](auto &&stage) {
             return stage.module == shadMod;
           });
       assert(foundInfo != m_shaderStages.end());
-      foundInfo->pSpecializationInfo = &specInfo;
+      foundInfo->pSpecializationInfo = constants.empty() ? nullptr : &constants.get();
     };
     std::apply([&](auto &&...shaders) { (applySpecConstants(shaders), ...); },
                m_shaders);
@@ -958,8 +964,8 @@ class ComputePipelineCreateInfo {
 public:
   ComputePipelineCreateInfo(PipelineLayout const &layout,
                             ComputeShader const &shader,
-                            SpecializationConstants constants = {}) noexcept
-      : m_layout(layout), m_shader(shader), m_constants(constants) {}
+                            SpecializationConstants constants = {}) noexcept(ExceptionsDisabled)
+      : m_layout(layout), m_shader(shader), m_constants(std::move(constants)) {}
 
   operator VkComputePipelineCreateInfo() const noexcept {
     VkComputePipelineCreateInfo createInfo{};
@@ -974,8 +980,8 @@ public:
     createInfo.stage.pNext = nullptr;
     createInfo.stage.pName = "main"; // TODO
     createInfo.stage.flags = 0;      // TODO
-    if (!m_constants.mapEntryCount != 0)
-      createInfo.stage.pSpecializationInfo = &m_constants;
+    if (!m_constants.empty())
+      createInfo.stage.pSpecializationInfo = &m_constants.get();
     else
       createInfo.stage.pSpecializationInfo = nullptr;
     return createInfo;
@@ -986,7 +992,7 @@ public:
 private:
   StrongReference<PipelineLayout const> m_layout;
   StrongReference<ComputeShader const> m_shader;
-  VkSpecializationInfo m_constants;
+  SpecializationConstants m_constants;
 };
 
 /**

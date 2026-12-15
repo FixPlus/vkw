@@ -5,7 +5,7 @@ include(GoogleTest)
 set(VKW_TEST_SWIFTSHADER_ICD "$ENV{VKW_TEST_SWIFTSHADER_ICD}" CACHE FILEPATH
         "SwiftShader ICD manifest for the target platform (empty: system driver)")
 
-add_executable(vkw_unit_tests LibraryTests.cpp DeviceTests.cpp AllocationTests.cpp HostAllocatorTests.cpp RenderPassTests.cpp BufferTests.cpp)
+add_executable(vkw_unit_tests LibraryTests.cpp DeviceTests.cpp AllocationTests.cpp HostAllocatorTests.cpp RenderPassTests.cpp BufferTests.cpp PipelineInfoTests.cpp)
 if(VKW_TEST_SWIFTSHADER_ICD)
     target_compile_definitions(vkw_unit_tests PRIVATE VKW_TEST_EXPECT_SWIFTSHADER)
     set(vkw_test_properties ENVIRONMENT "VK_DRIVER_FILES=${VKW_TEST_SWIFTSHADER_ICD}")
