@@ -100,6 +100,11 @@
           vkw = self.packages.${system}.vkw;
         in {
           package = vkw;
+          examples = vkw.override {
+            enableTests = false;
+            enableApiChecks = false;
+            enableExamples = true;
+          };
           backend-xlib = consumerCheck pkgs (vkw.override {
             enableTests = false; enableApiChecks = true;
             enableXlib = true; enableXcb = false;

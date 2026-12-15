@@ -57,7 +57,8 @@ cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 cmake --build build/cmake --config Release
 ```
 
-To build the [examples](test/examples), add `-DVKW_ENABLE_EXAMPLE_BUILD=ON`
+The [reproducible compute and rendering examples](test/examples/README.md) verify
+results using bundled shaders. To build them, add `-DVKW_ENABLE_EXAMPLE_BUILD=ON`
 when configuring.
 
 ### Windows cross-build with Nix

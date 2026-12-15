@@ -20,6 +20,7 @@
   enableApiChecks ? enableTests,
   enableXlib ? true,
   enableXcb ? true,
+  enableExamples ? false,
 }:
 
 stdenv.mkDerivation {
@@ -64,7 +65,7 @@ stdenv.mkDerivation {
     (lib.cmakeBool "VKW_ENABLE_XCB" enableXcb)
     (lib.cmakeBool "VKW_ENABLE_EXCEPTIONS" enableExceptions)
     (lib.cmakeBool "VKW_ENABLE_REFERENCE_GUARD" enableReferenceGuard)
-    (lib.cmakeBool "VKW_ENABLE_EXAMPLE_BUILD" false)
+    (lib.cmakeBool "VKW_ENABLE_EXAMPLE_BUILD" enableExamples)
     (lib.cmakeFeature "CMAKE_INSTALL_LIBDIR" "lib")
     (lib.cmakeFeature "VULKAN_REGISTRY_LOCATION" "${vulkan-headers}/share/vulkan/registry")
     (lib.cmakeFeature "VULKAN_LAYER_DESC_LOCATION" "${vulkan-validation-layers}/share/vulkan/explicit_layer.d")
@@ -72,12 +73,18 @@ stdenv.mkDerivation {
     (lib.cmakeFeature "VKW_TEST_SWIFTSHADER_ICD" "${swiftshader}/share/vulkan/icd.d/vk_swiftshader_icd.json")
   ];
 
-  doCheck = enableTests && stdenv.buildPlatform.canExecute stdenv.hostPlatform;
+  doCheck = (enableTests || enableExamples) && stdenv.buildPlatform.canExecute stdenv.hostPlatform;
   checkPhase = ''
     runHook preCheck
     # Tests run before postFixup adds the installed runtime's loader RPATH.
     export LD_LIBRARY_PATH=${lib.makeLibraryPath [ vulkan-loader ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-    ctest --output-on-failure --no-tests=error
+    ${lib.optionalString enableTests "ctest --output-on-failure --no-tests=error"}
+    ${lib.optionalString enableExamples ''
+      export VK_DRIVER_FILES=${swiftshader}/share/vulkan/icd.d/vk_swiftshader_icd.json
+      ./test/examples/hello_world
+      ./test/examples/compute
+      ./test/examples/offscreen_render build/offscreen.ppm
+    ''}
     runHook postCheck
   '';
 
