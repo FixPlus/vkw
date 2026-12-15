@@ -28,6 +28,7 @@ jobs:
           mkdir -p build/ci
           nix flake check -L --cores 4 --max-jobs 2 2>&1 | tee build/ci/linux.log
           nix flake check --all-systems --no-build 2>&1 | tee build/ci/evaluation.log
+          nix develop --command python3 scripts/regenerate_shaders.py --check
           pkg=$(nix build .#vkw --no-link --print-out-paths)
           nix develop --command python3 scripts/ci/negative_controls.py "$pkg"
       - uses: actions/upload-artifact@v4

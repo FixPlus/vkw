@@ -1,0 +1,38 @@
+; data[i] = data[i] * factor + bias; local size 1; SPIR-V/Vulkan 1.0.
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint GLCompute %main "main" %global_id
+OpExecutionMode %main LocalSize 1 1 1
+OpDecorate %global_id BuiltIn GlobalInvocationId
+OpDecorate %array ArrayStride 4
+OpMemberDecorate %block 0 Offset 0
+OpDecorate %block BufferBlock
+OpDecorate %data DescriptorSet 0
+OpDecorate %data Binding 0
+OpDecorate %factor SpecId 0
+OpDecorate %bias SpecId 1
+%void = OpTypeVoid
+%function = OpTypeFunction %void
+%uint = OpTypeInt 32 0
+%v3uint = OpTypeVector %uint 3
+%input_v3uint = OpTypePointer Input %v3uint
+%global_id = OpVariable %input_v3uint Input
+%array = OpTypeRuntimeArray %uint
+%block = OpTypeStruct %array
+%uniform_block = OpTypePointer Uniform %block
+%data = OpVariable %uniform_block Uniform
+%uniform_uint = OpTypePointer Uniform %uint
+%zero = OpConstant %uint 0
+%factor = OpSpecConstant %uint 3
+%bias = OpSpecConstant %uint 7
+%main = OpFunction %void None %function
+%entry = OpLabel
+%gid = OpLoad %v3uint %global_id
+%i = OpCompositeExtract %uint %gid 0
+%address = OpAccessChain %uniform_uint %data %zero %i
+%old = OpLoad %uint %address
+%scaled = OpIMul %uint %old %factor
+%result = OpIAdd %uint %scaled %bias
+OpStore %address %result
+OpReturn
+OpFunctionEnd
