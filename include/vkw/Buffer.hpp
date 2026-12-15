@@ -55,7 +55,7 @@ public:
                    allocCreateInfo),
         m_count(count) {}
 
-  std::span<T> mapped() const noexcept { return Allocation::mapped<T>(); }
+  std::span<T> mapped() const noexcept { return Allocation<VkBuffer>::template mapped<T>(); }
 
   uint64_t size() const noexcept { return m_count; }
 

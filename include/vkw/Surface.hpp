@@ -16,7 +16,7 @@ public:
   Surface(Instance const &parent, HINSTANCE hinstance,
           HWND hwnd) noexcept(ExceptionsDisabled)
       : m_surface(nullptr, SurfaceDestructor(parent)) {
-    Extension<ext::KHR_win32_surface> win32SurfaceExt{parent};
+    Extension<vkw::ext::KHR_win32_surface> win32SurfaceExt{parent};
 
     VkWin32SurfaceCreateInfoKHR createInfo{};
 
@@ -35,7 +35,7 @@ public:
   Surface(Instance const &parent, Display *display,
           Window window) noexcept(ExceptionsDisabled)
       : m_surface(nullptr, SurfaceDestructor(parent)) {
-    Extension<ext::KHR_xlib_surface> xlibSurfaceExt{parent};
+    Extension<vkw::ext::KHR_xlib_surface> xlibSurfaceExt{parent};
 
     VkXlibSurfaceCreateInfoKHR createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
@@ -52,7 +52,7 @@ public:
   Surface(Instance const &parent, xcb_connection_t *connection,
           xcb_window_t window) noexcept(ExceptionsDisabled)
       : m_surface(nullptr, SurfaceDestructor(parent)) {
-    Extension<ext::KHR_xcb_surface> xcbSurfaceExt{parent};
+    Extension<vkw::ext::KHR_xcb_surface> xcbSurfaceExt{parent};
 
     VkXcbSurfaceCreateInfoKHR createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_XCB_SURFACE_CREATE_INFO_KHR;
@@ -69,7 +69,7 @@ public:
   Surface(Instance const &parent, wl_display *display,
           wl_surface *surface) noexcept(ExceptionsDisabled)
       : m_surface(nullptr, SurfaceDestructor(parent)) {
-    Extension<ext::KHR_wayland_surface> waylandSurfaceExt{parent};
+    Extension<vkw::ext::KHR_wayland_surface> waylandSurfaceExt{parent};
 
     VkWaylandSurfaceCreateInfoKHR createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR;
@@ -88,7 +88,7 @@ public:
     return m_surface.get_deleter().parent.get();
   };
 
-  const Extension<ext::KHR_surface> &ext() const noexcept {
+  const Extension<vkw::ext::KHR_surface> &ext() const noexcept {
     return m_surface.get_deleter().surfExt;
   }
 
@@ -167,7 +167,7 @@ private:
       surfExt.vkDestroySurfaceKHR(parent.get(), surface, HostAllocator::get());
     }
     StrongReference<Instance const> parent;
-    Extension<ext::KHR_surface> surfExt;
+    Extension<vkw::ext::KHR_surface> surfExt;
   };
   std::unique_ptr<VkSurfaceKHR_T, SurfaceDestructor> m_surface;
 };
