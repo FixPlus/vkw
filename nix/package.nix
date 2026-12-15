@@ -17,6 +17,7 @@
   enableExceptions ? true,
   enableReferenceGuard ? false,
   enableTests ? true,
+  enableApiChecks ? enableTests,
 }:
 
 stdenv.mkDerivation {
@@ -35,6 +36,7 @@ stdenv.mkDerivation {
       ../scripts
       ../source
       ../test
+      ../nix/tests/api
       ../external/SPIRV-Reflect/spirv_reflect.c
       ../external/SPIRV-Reflect/spirv_reflect.h
       ../external/SPIRV-Reflect/include
@@ -49,6 +51,7 @@ stdenv.mkDerivation {
 
   cmakeFlags = [
     (lib.cmakeBool "BUILD_TESTING" enableTests)
+    (lib.cmakeBool "VKW_ENABLE_API_CHECKS" enableApiChecks)
     (lib.cmakeBool "VKW_ENABLE_EXCEPTIONS" enableExceptions)
     (lib.cmakeBool "VKW_ENABLE_REFERENCE_GUARD" enableReferenceGuard)
     (lib.cmakeBool "VKW_ENABLE_EXAMPLE_BUILD" false)

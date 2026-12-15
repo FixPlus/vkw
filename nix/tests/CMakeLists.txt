@@ -19,5 +19,9 @@ if(WIN32)
             VERBATIM)
 endif()
 
+include(api/Checks.cmake)
+get_target_property(vkw_public_roots vkw::vkwrt INTERFACE_INCLUDE_DIRECTORIES)
+vkw_add_api_checks(installed_api_checks vkw::vkwrt ${vkw_public_roots})
+
 enable_testing()
 add_test(NAME installed-consumer COMMAND consumer)

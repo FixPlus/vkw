@@ -105,12 +105,14 @@ public:
       : m_flags(flags) {
     std::copy(pushConstants.begin(), pushConstants.end(),
               std::back_inserter(m_pushConstants));
-    std::transform(setLayouts.begin(), setLayouts.end(),
-                   std::back_inserter(m_descriptorLayouts),
-                   [](std::ranges::range_value_t<T> const &layout) {
-                     return StrongReference<DescriptorSetLayout const>(
-                         layout.get());
-                   });
+    auto layouts = ranges::make_subrange<const DescriptorSetLayout>(setLayouts);
+    using Layouts = decltype(layouts);
+    std::ranges::transform(layouts.begin(), layouts.end(),
+                          std::back_inserter(m_descriptorLayouts),
+                          [](auto const &layout) {
+                            return StrongReference<const DescriptorSetLayout>(
+                                Layouts::get(layout));
+                          });
     m_initRaw();
   }
 
@@ -143,11 +145,11 @@ public:
 
   auto begin() noexcept { return m_descriptorLayouts.begin(); }
 
-  auto end() noexcept { return m_descriptorLayouts.begin(); }
+  auto end() noexcept { return m_descriptorLayouts.end(); }
 
   auto begin() const noexcept { return m_descriptorLayouts.begin(); }
 
-  auto end() const noexcept { return m_descriptorLayouts.begin(); }
+  auto end() const noexcept { return m_descriptorLayouts.end(); }
 
   auto info() const noexcept {
     VkPipelineLayoutCreateInfo createInfo{};

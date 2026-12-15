@@ -10,6 +10,7 @@ include(CTest)
 
 option(VKW_ENABLE_REFERENCE_GUARD "Toggle ReferenceGuard checker. Defaulted OFF" OFF)
 option(VKW_ENABLE_EXCEPTIONS "Toggle exception use. Defaulted ON" ON)
+option(VKW_ENABLE_API_CHECKS "Compile public headers and representative APIs" ${BUILD_TESTING})
 option(VKW_ENABLE_EXAMPLE_BUILD "Toggle examples build. Defaulted OFF" OFF)
 
 include(cmake/find_dependencies_private.cmake)
@@ -46,3 +47,7 @@ if(VKW_ENABLE_EXAMPLE_BUILD)
 endif()
 
 include(cmake/generate_export_configuration.cmake)
+
+if(VKW_ENABLE_API_CHECKS)
+    add_subdirectory(test/api)
+endif()

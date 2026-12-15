@@ -72,4 +72,17 @@ TEST_F(PipelineInfoTest, GraphicsOwnsTemporaryConstantsAndClearsReplacement) {
   ASSERT_EQ(raw.stageCount, 1u);
   EXPECT_EQ(raw.pStages[0].pSpecializationInfo, nullptr);
 }
+TEST_F(PipelineInfoTest, RetainsLayoutsFromValueSpansAndBuilderRanges) {
+  vkw::DescriptorSetLayout descriptor(*device);
+  std::span<const vkw::DescriptorSetLayout> descriptors(&descriptor, 1);
+  vkw::PipelineLayoutInfo info(descriptors);
+  ASSERT_EQ(info.info().setLayoutCount, 1u);
+  EXPECT_EQ(info.info().pSetLayouts[0], static_cast<VkDescriptorSetLayout>(descriptor));
+  EXPECT_EQ(std::distance(info.begin(), info.end()), 1);
+  const auto &constant = info;
+  EXPECT_EQ(std::distance(constant.begin(), constant.end()), 1);
+  vkw::PipelineLayout layout(*device, info);
+  ASSERT_EQ(layout.info().setLayoutCount, 1u);
+  EXPECT_EQ(layout.info().pSetLayouts[0], static_cast<VkDescriptorSetLayout>(descriptor));
+}
 } // namespace
