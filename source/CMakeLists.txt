@@ -7,8 +7,20 @@ vkw_generate_headers_with_args(generate_layer_map.py LayerMap.inc "${VULKAN_LAYE
 
 install(FILES ${VKW_GENERATED_HEADERS} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/vkw)
 
+# Compile a reproducible build copy with two empty-range guards for the pinned
+# reflection source; keep its submodule pristine and all instrumentation active.
+set(VKW_SPIRV_REFLECT_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/spirv-reflect/spirv_reflect.c")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${PROJECT_SOURCE_DIR}/external/SPIRV-Reflect/spirv_reflect.c"
+        "${PROJECT_SOURCE_DIR}/scripts/prepare_spirv_reflect.py")
+execute_process(COMMAND "${Python3_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/scripts/prepare_spirv_reflect.py"
+        "${PROJECT_SOURCE_DIR}/external/SPIRV-Reflect/spirv_reflect.c"
+        "${VKW_SPIRV_REFLECT_SOURCE}"
+        COMMAND_ERROR_IS_FATAL ANY)
+
 # Runtime shared library.
-add_library(${VKW_RUNTIME_LIB} SHARED Runtime.cpp VmaImplementation.cpp ${PROJECT_SOURCE_DIR}/external/SPIRV-Reflect/spirv_reflect.c)
+add_library(${VKW_RUNTIME_LIB} SHARED Runtime.cpp VmaImplementation.cpp ${VKW_SPIRV_REFLECT_SOURCE})
 set_target_properties(${VKW_RUNTIME_LIB} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${VKW_PROJECT_BIN}"
         CXX_VISIBILITY_PRESET hidden
@@ -16,6 +28,7 @@ set_target_properties(${VKW_RUNTIME_LIB} PROPERTIES
         VISIBILITY_INLINES_HIDDEN ON)
 
 target_compile_features(${VKW_RUNTIME_LIB} PUBLIC cxx_std_20)
+vkw_project_sanitizers(${VKW_RUNTIME_LIB})
 target_include_directories(${VKW_RUNTIME_LIB} PUBLIC
         $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include>

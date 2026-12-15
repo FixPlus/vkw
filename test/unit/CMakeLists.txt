@@ -13,6 +13,7 @@ if(VKW_TEST_SWIFTSHADER_ICD)
 endif()
 target_link_libraries(vkw_unit_tests PRIVATE ${VKW_RUNTIME_LIB} GTest::gtest_main)
 vkw_project_warnings(vkw_unit_tests)
+vkw_project_sanitizers(vkw_unit_tests)
 # Keep Windows test executables beside vkwrt.dll, including multi-config builds.
 set_target_properties(vkw_unit_tests PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${VKW_PROJECT_BIN}")

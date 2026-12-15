@@ -39,6 +39,11 @@ jobs:
           nix develop --command python3 scripts/ci/warning_control.py 2>&1 | tee build/ci/warnings.log
           pkg=$(nix build .#vkw --no-link --print-out-paths)
           nix develop --command python3 scripts/ci/negative_controls.py "$pkg"
+      - name: Native Linux sanitizers and detection controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          nix develop --command python3 scripts/ci/sanitizers.py 2>&1 | tee build/ci/sanitizers.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

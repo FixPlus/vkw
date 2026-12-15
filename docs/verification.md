@@ -36,3 +36,9 @@ compile/link, Windows execution and native MSVC consumption. If a required
 platform is unavailable, the release gate remains pending. Hosted CI has not
 run until these local commits are pushed; local checks provide current evidence.
 The original audit did not measure line coverage.
+
+The same Linux CI job enforces the pinned [format/warning baseline](code-quality.md)
+and the [native sanitizer gate](sanitizers.md). Their negative controls prove
+that malformed formatting, compiler warnings and sanitizer findings fail their
+respective checks. Sanitizer logs name the instrumented scope; default package
+interfaces remain uninstrumented.

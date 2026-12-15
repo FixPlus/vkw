@@ -9,7 +9,7 @@ the supported workflow claim until its named follow-up is completed. See
 | Area | Implemented/verified scope | Evidence and limitations |
 | --- | --- | --- |
 | Loading/dispatch | Runtime loading, instance/device setup and required-entry validation | LibraryTest, DeviceTest, fake-loader missing-entry/version/extension tests; Linux and Windows loader/runtime execution. |
-| Allocation | VMA-backed buffers/images, mapped access, cache forwarding, aligned host allocator | BufferTransferTest, FakeDispatchTest mapping retry, allocator failure injection and ASan/LSan. Detailed allocation statistics remain R25; basic budget fields are not a free-memory guarantee. |
+| Allocation | VMA-backed buffers/images, mapped access, cache forwarding, aligned host allocator | BufferTransferTest, FakeDispatchTest mapping retry, allocator failure injection and the guarded ASan/UBSan/LSan gate. Detailed allocation statistics remain R25; basic budget fields are not a free-memory guarantee. |
 | Buffers | Typed/staging upload, device copy and synchronized readback | Exact patterns of 1/65/257 uint32_t elements; metadata/usage/move regressions; controlled noncoherent seam. Hardware noncoherent memory has not been exercised. |
 | Images/views | Owned 2D RGBA8 color and D32 depth, views, transitions and image-to-buffer readback | RenderTest and DynamicRenderTest assert interior/background pixels and depth occlusion. ImageMetadataTest/ImageTest verify owned queue-family snapshots, allocation/view moves and guarded view lifetimes; metadata aspect tests do not imply rendered-stencil coverage. Other dimensions, arrays/cubes, stencil/packed depth-stencil, mip workflows and arbitrary format combinations remain E08. Staging-image mapping is R26. |
 | Descriptors | Storage-buffer layout, pool, write and single-set compute binding | ComputeTest validates observable shader results. Multiple-set helpers are instantiated; image/sampler/dynamic-offset workflows remain E06. Resource contents are borrowed handles. |
@@ -30,6 +30,7 @@ the supported workflow claim until its named follow-up is completed. See
 | Configuration | Evidence | Claim boundary |
 | --- | --- | --- |
 | x86-64 Linux, pinned Nix toolchain | Default and exceptions-off/reference-guard-on runtime/unit/installed consumers; all four API option combinations | SwiftShader CPU execution without a display or physical GPU. Host GPU/drivers and other distributions need separate integration checks. |
+| Native Linux sanitizers | Instrumented runtime (including VMA/prepared SPIRV-Reflect), guarded unit/workflows, three examples and installed consumer; four detection controls | Pinned GCC; prebuilt SwiftShader/LLVM/SPIRV-Tools/loader are uninstrumented. No Windows sanitizer claim; see sanitizers.md. |
 | ARM64 Linux | All-system flake evaluation | Evaluated only; no ARM64 binaries have been built or executed here. |
 | Windows x64 Release, Clang MSVC ABI | Cross-build, PE import/installed link checks, then native Windows SwiftShader bundle execution | /MD with matching target dependencies. Compilation/linking and execution are recorded separately. |
 | Native MSVC 19.44 consumer | Installed multi-TU consumer and public API probes compiled/ran against the cross-built DLL/import library | Consumer interoperability; this does not establish a native build of every runtime configuration. |
