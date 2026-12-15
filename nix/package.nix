@@ -46,11 +46,16 @@ stdenv.mkDerivation {
   };
 
   strictDeps = true;
-  nativeBuildInputs = [ cmake ninja python3 ];
+  nativeBuildInputs = [ cmake ninja python3 (lib.getBin spirv-tools) ];
   buildInputs = [ spirv-tools vulkan-memory-allocator ] ++ lib.optional enableTests gtest;
   # These dependencies are referenced by the installed public headers/targets.
   propagatedBuildInputs = [ boost191 vulkan-headers vulkan-loader ]
     ++ lib.optional enableXlib libx11 ++ lib.optional enableXcb libxcb;
+
+  # Canonical assembly and embedded words must agree; tools are pinned inputs.
+  preConfigure = ''
+    python3 scripts/regenerate_shaders.py --check
+  '';
 
   cmakeFlags = [
     (lib.cmakeBool "BUILD_TESTING" enableTests)
