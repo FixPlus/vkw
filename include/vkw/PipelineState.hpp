@@ -38,7 +38,7 @@ public:
   }
 
   bool isPrimitivesRestartEnabled() const noexcept {
-    return m_createInfo.primitiveRestartEnable;
+    return m_createInfo.primitiveRestartEnable != VK_FALSE;
   }
 
 private:

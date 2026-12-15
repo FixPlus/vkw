@@ -8,7 +8,7 @@ vkw_generate_headers_with_args(generate_layer_map.py LayerMap.inc "${VULKAN_LAYE
 install(FILES ${VKW_GENERATED_HEADERS} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/vkw)
 
 # Runtime shared library.
-add_library(${VKW_RUNTIME_LIB} SHARED Runtime.cpp ${PROJECT_SOURCE_DIR}/external/SPIRV-Reflect/spirv_reflect.c)
+add_library(${VKW_RUNTIME_LIB} SHARED Runtime.cpp VmaImplementation.cpp ${PROJECT_SOURCE_DIR}/external/SPIRV-Reflect/spirv_reflect.c)
 set_target_properties(${VKW_RUNTIME_LIB} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${VKW_PROJECT_BIN}"
         CXX_VISIBILITY_PRESET hidden
@@ -21,6 +21,10 @@ target_include_directories(${VKW_RUNTIME_LIB} PUBLIC
         $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
         PRIVATE "${PROJECT_SOURCE_DIR}/external/SPIRV-Reflect")
+
+# Only owned runtime code receives selected warnings-as-errors. VMA and the
+# vendored SPIRV-Reflect implementation keep their upstream/compiler defaults.
+set_property(SOURCE Runtime.cpp APPEND PROPERTY COMPILE_OPTIONS ${vkw_warning_flags})
 
 # Generated headers must be ready before consumers compile, too.
 target_sources(${VKW_RUNTIME_LIB} PRIVATE ${VKW_GENERATED_HEADERS})

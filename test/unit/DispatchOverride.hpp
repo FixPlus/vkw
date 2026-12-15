@@ -5,7 +5,7 @@
 template <typename Function> class DispatchOverride {
 public:
   DispatchOverride(Function &slot, Function replacement)
-      : slot(slot), original(std::exchange(slot, replacement)) {}
+      : original(std::exchange(slot, replacement)), slot(slot) {}
   ~DispatchOverride() { slot = original; }
   DispatchOverride(const DispatchOverride &) = delete;
   DispatchOverride &operator=(const DispatchOverride &) = delete;

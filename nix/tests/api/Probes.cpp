@@ -26,6 +26,13 @@ struct Vertex : vkw::AttributeBase<vkw::VertexAttributeType::VEC2F> {
   float xy[2];
 };
 static_assert(vkw::AttributeArray<Vertex>);
+struct WrongBinding {
+  using Attributes = Vertex;
+  static constexpr int binding = 0;
+  static constexpr int value = 0;
+};
+static_assert(vkw::BindingPointDescriptionLike<vkw::per_vertex<Vertex>>);
+static_assert(!vkw::BindingPointDescriptionLike<WrongBinding>);
 static_assert(vkw::forward_range_of<
               std::array<
                   std::reference_wrapper<const vkw::SecondaryCommandBuffer>, 1>,

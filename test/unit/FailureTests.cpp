@@ -154,16 +154,18 @@ TEST_F(FakeLoaderTest, RejectsNullProcedureAndReleasesLoader) {
   expectError<vkw::VulkanLoadError>(
       [] { vkw::Library library(std::make_unique<FakeLoader>()); },
       "vkGetInstanceProcAddr");
-  if constexpr (!vkw::ExceptionsDisabled)
+  if constexpr (!vkw::ExceptionsDisabled) {
     EXPECT_EQ(fake.loadersDestroyed, 1u);
+  }
 }
 TEST_F(FakeLoaderTest, RejectsMissingRequiredGlobalEntry) {
   fake.missingGlobal = true;
   expectError<vkw::VulkanLoadError>(
       [] { vkw::Library library(std::make_unique<FakeLoader>()); },
       "vkEnumerateInstanceVersion");
-  if constexpr (!vkw::ExceptionsDisabled)
+  if constexpr (!vkw::ExceptionsDisabled) {
     EXPECT_EQ(fake.loadersDestroyed, 1u);
+  }
 }
 TEST_F(FakeLoaderTest, RejectsUnavailableExtensionBeforeCreatingHandle) {
   vkw::Library library(std::make_unique<FakeLoader>());
@@ -189,8 +191,9 @@ TEST_F(FakeLoaderTest, FailingCreateDoesNotDestroyAnUncreatedHandle) {
                                 "ERROR_INITIALIZATION_FAILED");
   EXPECT_EQ(fake.created, 0u);
   EXPECT_EQ(fake.destroyed, 0u);
-  if constexpr (!vkw::ExceptionsDisabled)
+  if constexpr (!vkw::ExceptionsDisabled) {
     EXPECT_EQ(fake.createCalls, 1u);
+  }
 }
 TEST_F(FakeLoaderTest, MissingInstanceEntryCleansPartiallyConstructedInstance) {
   fake.missingInstance = true;

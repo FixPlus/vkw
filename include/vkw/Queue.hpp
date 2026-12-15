@@ -295,7 +295,7 @@ public:
     VkBool32 ret;
     VK_CHECK_RESULT(surface.ext().vkGetPhysicalDeviceSurfaceSupportKHR(
         m_parent.get().physicalDevice(), m_familyIndex, surface, &ret))
-    return ret;
+    return ret != VK_FALSE;
   }
 
   operator VkQueue() const noexcept { return m_queue; }

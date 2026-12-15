@@ -1,10 +1,6 @@
 #include "vkw/Runtime.h"
 #include "HostAllocation.hpp"
 
-#define VMA_IMPLEMENTATION
-#define VMA_STATIC_VULKAN_FUNCTIONS 0
-#include <vma/vk_mem_alloc.h>
-
 #ifdef _WIN32
 #include <libloaderapi.h>
 #elif defined __linux__

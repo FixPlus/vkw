@@ -123,9 +123,10 @@ private:
 template <typename T>
 concept BindingPointDescriptionLike = requires(T desc) {
   T::binding;
-  std::same_as<decltype(T::binding), uint32_t>;
+  requires std::same_as<std::remove_cv_t<decltype(T::binding)>, uint32_t>;
   T::value;
-  std::same_as<decltype(T::value), VkVertexInputBindingDescription>;
+  requires std::same_as<std::remove_cv_t<decltype(T::value)>,
+                        VkVertexInputBindingDescription>;
   typename T::Attributes;
 } && AttributeArray<typename T::Attributes>;
 

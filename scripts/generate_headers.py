@@ -54,11 +54,10 @@ def generateExtension(extension):
     for command in extension[0].findall('command'):
         ext_commands.append(command.attrib.get('name'))
 
+    initializers = [base_class + "(" + parent_var + ")"]
     for command in ext_commands:
-        class_header += command + "(getProcAddrT<PFN_" + command + ">(\"" + command + "\")),\n" + tab
-
-    class_header += base_class + "(" + parent_var + ")\n" + tab
-    class_header += "{};\n"
+        initializers.append(f'{command}(getProcAddrT<PFN_{command}>("{command}"))')
+    class_header += (",\n" + tab).join(initializers) + "\n" + tab + "{};\n"
 
     for command in ext_commands:
         class_header += tab + "PFN_" + command + " " + command + ";\n"
@@ -234,16 +233,14 @@ def generateCoreDefinitions():
                     if command_name not in commands:
                         commands.append(command_name)
 
+        instance_initializers = [prev_instance_class + "(getProcAddr, instance)"]
+        device_initializers = [prev_device_class + "(getProcAddr, device)"]
         for command in instance_command_list:
-            instance_core_header += command + "(getProcAddrT<PFN_" + command + ">(\"" + command + "\")),\n"
+            instance_initializers.append(f'{command}(getProcAddrT<PFN_{command}>("{command}"))')
         for command in device_command_list:
-            device_core_header += command + "(getProcAddrT<PFN_" + command + ">(\"" + command + "\")),\n"
-
-        instance_core_header += prev_instance_class + "(getProcAddr, instance)\n"
-        instance_core_header += "{};\n"
-
-        device_core_header += prev_device_class + "(getProcAddr, device)\n"
-        device_core_header += "{};\n"
+            device_initializers.append(f'{command}(getProcAddrT<PFN_{command}>("{command}"))')
+        instance_core_header += ",\n".join(instance_initializers) + "\n{};\n"
+        device_core_header += ",\n".join(device_initializers) + "\n{};\n"
 
         for command in instance_command_list:
             instance_core_header += "PFN_" + command + " " + command + ";\n"

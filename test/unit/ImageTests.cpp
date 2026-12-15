@@ -99,6 +99,8 @@ TEST_F(ImageTest, ViewDiagnosesPrematureImageDestruction) {
             VK_FORMAT_R8G8B8A8_UNORM, 4, 4, 1, 1, 1,
             VK_IMAGE_USAGE_SAMPLED_BIT);
         ColorView view(*device, *image, image->format());
+        auto movedView = std::move(view);
+        view = std::move(movedView);
         image.reset();
       },
       ::testing::ExitedWithCode(83), "Number of strong references left: 1");

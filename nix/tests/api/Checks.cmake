@@ -1,4 +1,5 @@
 # Shared build-tree/installed-package probes; no execution or test framework.
+include("${CMAKE_CURRENT_LIST_DIR}/Warnings.cmake")
 function(vkw_add_api_checks name runtime)
     set(headers)
     foreach(root IN LISTS ARGN)
@@ -20,6 +21,7 @@ function(vkw_add_api_checks name runtime)
     endforeach()
     add_library(${name} OBJECT ${probes} "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Probes.cpp")
     target_link_libraries(${name} PRIVATE ${runtime})
+    vkw_project_warnings(${name})
     set_target_properties(${name} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES
             CXX_EXTENSIONS NO UNITY_BUILD OFF NO_SYSTEM_FROM_IMPORTED TRUE)
     list(LENGTH headers count)

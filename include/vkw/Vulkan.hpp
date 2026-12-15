@@ -28,7 +28,7 @@ public:
   using PFN_getProcAddr = PFN_vkVoidFunction (*)(Level, const char *);
 
   SymbolTableBase(PFN_getProcAddr getProcAddr, Level level)
-      : m_level(level), m_getProcAddr(getProcAddr){};
+      : m_getProcAddr(getProcAddr), m_level(level){};
 
   virtual ~SymbolTableBase() = default;
 
