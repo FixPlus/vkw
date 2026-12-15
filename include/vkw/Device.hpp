@@ -111,18 +111,30 @@ public:
     m_apiVer = m_ph_device.requestedApiVersion();
   }
 
-  auto &info() const noexcept { return m_createInfo; }
+  const VkDeviceCreateInfo &info() const noexcept(ExceptionsDisabled) {
+    for (auto &queue : m_queueCreateInfo) {
+      const auto &family = *(m_ph_device.queueFamilies().begin() + queue.queueFamilyIndex);
+      queue.pQueuePriorities = family.queuePrioritiesRaw();
+    }
+    m_createInfo.pQueueCreateInfos = m_queueCreateInfo.data();
+    m_createInfo.queueCreateInfoCount = m_queueCreateInfo.size();
+    m_createInfo.ppEnabledExtensionNames = m_enabledExtensionsRaw.data();
+    m_createInfo.enabledExtensionCount = m_enabledExtensionsRaw.size();
+    m_createInfo.pEnabledFeatures = &m_ph_device.enabledFeatures();
+    m_createInfo.pNext = m_ph_device.prepareNext();
+    return m_createInfo;
+  }
 
   PhysicalDevice const &physicalDevice() const noexcept { return m_ph_device; }
 
   auto &apiVersion() const noexcept { return m_apiVer; }
 
 private:
-  VkDeviceCreateInfo m_createInfo{};
-  cntr::vector<VkDeviceQueueCreateInfo, 2> m_queueCreateInfo;
+  mutable VkDeviceCreateInfo m_createInfo{};
+  mutable cntr::vector<VkDeviceQueueCreateInfo, 2> m_queueCreateInfo;
   cntr::vector<const char *, 4> m_enabledExtensionsRaw;
 
-  PhysicalDevice m_ph_device;
+  mutable PhysicalDevice m_ph_device;
   ApiVersion m_apiVer;
 };
 

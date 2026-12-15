@@ -68,7 +68,7 @@ public:
   ext id() const noexcept { return m_id; }
 
 protected:
-  ExtensionError(ext id, std::string_view extName) noexcept
+  ExtensionError(ext id, std::string_view extName)
       : Error(extName), m_id(id) {}
 
 private:
@@ -77,7 +77,7 @@ private:
 
 class ExtensionMissing final : public ExtensionError {
 public:
-  ExtensionMissing(ext id, std::string_view extName) noexcept
+  ExtensionMissing(ext id, std::string_view extName)
       : ExtensionError(id, extName) {}
   std::string_view codeString() const noexcept override {
     return "Extension missing";
@@ -86,7 +86,7 @@ public:
 
 class ExtensionUnsupported : public ExtensionError {
 public:
-  ExtensionUnsupported(ext id, std::string_view extName) noexcept
+  ExtensionUnsupported(ext id, std::string_view extName)
       : ExtensionError(id, extName) {}
   std::string_view codeString() const noexcept override {
     return "Extension unsupported";
@@ -106,7 +106,7 @@ public:
   layer id() const noexcept { return m_id; }
 
 protected:
-  LayerError(layer id, std::string_view layerName) noexcept
+  LayerError(layer id, std::string_view layerName)
       : Error(layerName), m_id(id) {}
 
 private:
@@ -115,7 +115,7 @@ private:
 
 class LayerMissing : public LayerError {
 public:
-  LayerMissing(layer id, std::string_view layerName) noexcept
+  LayerMissing(layer id, std::string_view layerName)
       : LayerError(id, layerName) {}
   std::string_view codeString() const noexcept override {
     return "Layer missing";
@@ -124,7 +124,7 @@ public:
 
 class LayerUnsupported : public LayerError {
 public:
-  LayerUnsupported(layer id, std::string_view layerName) noexcept
+  LayerUnsupported(layer id, std::string_view layerName)
       : LayerError(id, layerName) {}
   std::string_view codeString() const noexcept override {
     return "Layer unsupported";
@@ -169,7 +169,7 @@ public:
   }
 
   VulkanError(VkResult error, std::string const &filename,
-              uint32_t line) noexcept
+              uint32_t line)
       : PositionalError(std::string("Vulkan function call returned VkResult: ")
                             .append(errorString(error)),
                         filename, line),

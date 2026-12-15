@@ -16,6 +16,8 @@ public:
   DescriptorPoolInfo(
       uint32_t maxSets, std::span<const VkDescriptorPoolSize> poolSizes,
       VkDescriptorPoolCreateFlags flags = 0) noexcept(ExceptionsDisabled) {
+    if (!maxSets)
+      postError(LogicError("Descriptor pool maxSets must be nonzero"));
     std::copy(poolSizes.begin(), poolSizes.end(),
               std::back_inserter(m_poolSizes));
     m_createInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
@@ -28,11 +30,15 @@ public:
 
   uint32_t maxSets() const noexcept { return m_createInfo.maxSets; }
 
-  auto &info() const noexcept { return m_createInfo; }
+  const VkDescriptorPoolCreateInfo &info() const noexcept {
+    m_createInfo.poolSizeCount = m_poolSizes.size();
+    m_createInfo.pPoolSizes = m_poolSizes.data();
+    return m_createInfo;
+  }
 
 private:
   cntr::vector<VkDescriptorPoolSize, 3> m_poolSizes;
-  VkDescriptorPoolCreateInfo m_createInfo{};
+  mutable VkDescriptorPoolCreateInfo m_createInfo{};
 };
 
 class DescriptorPool : public DescriptorPoolInfo, public vk::DescriptorPool {

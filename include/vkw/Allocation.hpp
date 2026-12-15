@@ -8,6 +8,7 @@
 
 #include <span>
 #include <variant>
+#include <type_traits>
 
 namespace vkw {
 
@@ -241,8 +242,7 @@ public:
   }
   DetailedAllocationStatistics getDetailedAllocationStatistics() const
       noexcept(ExceptionsDisabled) override {
-    assert(0 && "unimplemented");
-    return DetailedAllocationStatistics{};
+    postError(LogicError("Detailed allocation statistics are not implemented"));
   }
 
   void onFrame() override {
@@ -310,7 +310,9 @@ public:
 
   auto allocationSize() const noexcept { return m_pimpl->size(); }
 
-  template <typename T> std::span<T> mapped() const noexcept {
+  template <typename T>
+    requires std::is_trivially_copyable_v<T>
+  std::span<T> mapped() const noexcept {
     auto *ptr = reinterpret_cast<T *>(m_pimpl->mapped());
     auto count = ptr ? allocationSize() / sizeof(T) : 0;
     return {ptr, count};

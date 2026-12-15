@@ -101,8 +101,9 @@ protected:
                          VkFormat format = VK_FORMAT_MAX_ENUM,
                          uint32_t baseMipLevel = 0, uint32_t levelCount = 1,
                          VkComponentMapping componentMapping = {},
-                         VkImageViewCreateFlags flags = 0) noexcept {
-    assert(image && "incomplete view is constructed");
+                         VkImageViewCreateFlags flags = 0) noexcept(ExceptionsDisabled) {
+    if (!image)
+      postError(LogicError("Image view requires an image"));
     m_createInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     m_createInfo.pNext = nullptr;
     m_createInfo.subresourceRange.baseMipLevel = baseMipLevel;
@@ -166,7 +167,9 @@ private:
 
 class ImageArray : virtual public ImageInterface {
 public:
-  ImageArray(unsigned arrayLayers) noexcept {
+  ImageArray(unsigned arrayLayers) noexcept(ExceptionsDisabled) {
+    if (!arrayLayers)
+      postError(LogicError("Image array layer count must be nonzero"));
     m_createInfo.arrayLayers = arrayLayers;
   }
 
@@ -175,7 +178,9 @@ public:
 
 class ImageSingle : virtual public ImageInterface {
 public:
-  ImageSingle(unsigned arrayLayers = 1) noexcept {
+  ImageSingle(unsigned arrayLayers = 1) noexcept(ExceptionsDisabled) {
+    if (arrayLayers != 1)
+      postError(LogicError("SINGLE images require one layer; use ARRAY"));
     m_createInfo.arrayLayers = 1;
   }
 };
@@ -296,7 +301,20 @@ template <> struct ImageViewTypeVal<V3D> {
 template <ImagePixelType ptype>
 class ImageViewIPT : virtual public ImageViewBase {
 protected:
-  ImageViewIPT(VkFormat format) noexcept {
+  ImageViewIPT(VkFormat format) noexcept(ExceptionsDisabled) {
+    if (format == VK_FORMAT_UNDEFINED || format == VK_FORMAT_MAX_ENUM)
+      postError(LogicError("Image view format must be defined"));
+    if constexpr (ptype == COLOR) {
+      if (ImageInterface::isDepthFormat(format))
+        postError(LogicError("Color view requires a color format"));
+    } else if constexpr (ptype == DEPTH) {
+      if (!ImageInterface::isDepthFormat(format) || format == VK_FORMAT_S8_UINT)
+        postError(LogicError("Depth view requires a depth format"));
+    } else {
+      if (format != VK_FORMAT_D16_UNORM_S8_UINT && format != VK_FORMAT_D24_UNORM_S8_UINT &&
+          format != VK_FORMAT_D32_SFLOAT_S8_UINT)
+        postError(LogicError("Depth/stencil view requires both aspects"));
+    }
     m_createInfo.subresourceRange.aspectMask = ImageAspectVal<ptype>::value;
     m_createInfo.format = format;
   }
@@ -328,7 +346,9 @@ protected:
 class ImageViewSubRange : virtual public ImageViewBase {
 protected:
   ImageViewSubRange(unsigned baseLayer, unsigned layerCount,
-                    unsigned baseMipLevel, unsigned mipLevelCount) noexcept {
+                    unsigned baseMipLevel, unsigned mipLevelCount) noexcept(ExceptionsDisabled) {
+    if (!layerCount || !mipLevelCount)
+      postError(LogicError("Image view range counts must be nonzero"));
     m_createInfo.subresourceRange.baseArrayLayer = baseLayer;
     m_createInfo.subresourceRange.layerCount = layerCount;
     m_createInfo.subresourceRange.baseMipLevel = baseMipLevel;
@@ -345,7 +365,11 @@ public:
   }
 
 protected:
-  ImageIPT(VkFormat format) noexcept { m_createInfo.format = format; }
+  ImageIPT(VkFormat format) noexcept(ExceptionsDisabled) {
+    if (format == VK_FORMAT_UNDEFINED || format == VK_FORMAT_MAX_ENUM)
+      postError(LogicError("Image format must be defined"));
+    m_createInfo.format = format;
+  }
 };
 namespace __detail {
 
@@ -408,7 +432,7 @@ inline unsigned m_FormatRedBits(VkFormat format) noexcept {
   case VK_FORMAT_B10G11R11_UFLOAT_PACK32:
     return 11;
   default:
-    assert("Format Not Handled yet");
+    return 0;
   }
   return 0;
 }
@@ -473,7 +497,7 @@ inline unsigned m_FormatGreenBits(VkFormat format) noexcept {
     return 0;
 
   default:
-    assert("Format Not Handled yet");
+    return 0;
   }
   return 0;
 }
@@ -538,7 +562,7 @@ inline unsigned m_FormatBlueBits(VkFormat format) noexcept {
   case VK_FORMAT_R16_SSCALED:
     return 0;
   default:
-    assert("Format Not Handled yet");
+    return 0;
   }
   return 0;
 }
@@ -601,7 +625,7 @@ inline unsigned m_FormatAlphaBits(VkFormat format) noexcept {
   case VK_FORMAT_B10G11R11_UFLOAT_PACK32:
     return 0;
   default:
-    assert("Format Not Handled yet");
+    return 0;
   }
   return 0;
 }
@@ -619,7 +643,7 @@ inline unsigned m_FormatDepthBits(VkFormat format) noexcept {
   case VK_FORMAT_S8_UINT:
     return 0;
   default:
-    assert("Format Not Handled yet");
+    return 0;
   }
   return 0;
 }
@@ -636,7 +660,7 @@ inline unsigned m_FormatStencilBits(VkFormat format) noexcept {
   case VK_FORMAT_D32_SFLOAT:
     return 0;
   default:
-    assert("Format Not Handled yet");
+    return 0;
   }
   return 0;
 }
@@ -658,7 +682,13 @@ public:
   }
 
 protected:
-  ImageIPT(VkFormat format) noexcept { m_createInfo.format = format; }
+  ImageIPT(VkFormat format) noexcept(ExceptionsDisabled) {
+    if (format == VK_FORMAT_UNDEFINED || format == VK_FORMAT_MAX_ENUM)
+      postError(LogicError("Image format must be defined"));
+    if (ImageInterface::isDepthFormat(format))
+      postError(LogicError("Color image requires a color format"));
+    m_createInfo.format = format;
+  }
 };
 
 template <> class ImageIPT<DEPTH> : virtual public ImageInterface {
@@ -668,7 +698,13 @@ public:
   }
 
 protected:
-  ImageIPT(VkFormat format) noexcept { m_createInfo.format = format; }
+  ImageIPT(VkFormat format) noexcept(ExceptionsDisabled) {
+    if (format == VK_FORMAT_UNDEFINED || format == VK_FORMAT_MAX_ENUM)
+      postError(LogicError("Image format must be defined"));
+    if (!ImageInterface::isDepthFormat(format) || format == VK_FORMAT_S8_UINT)
+      postError(LogicError("Depth image requires a depth format"));
+    m_createInfo.format = format;
+  }
 };
 
 template <> class ImageIPT<DEPTH_STENCIL> : virtual public ImageInterface {
@@ -681,7 +717,13 @@ public:
   }
 
 protected:
-  ImageIPT(VkFormat format) noexcept { m_createInfo.format = format; }
+  ImageIPT(VkFormat format) noexcept(ExceptionsDisabled) {
+    if (format == VK_FORMAT_UNDEFINED || format == VK_FORMAT_MAX_ENUM)
+      postError(LogicError("Image format must be defined"));
+    if (format != VK_FORMAT_D16_UNORM_S8_UINT && format != VK_FORMAT_D24_UNORM_S8_UINT && format != VK_FORMAT_D32_SFLOAT_S8_UINT)
+      postError(LogicError("Depth/stencil image requires both aspects"));
+    m_createInfo.format = format;
+  }
 };
 
 template <ImageType itype> class ImageIT : virtual public ImageInterface {
@@ -691,7 +733,9 @@ public:
 
 template <> class ImageIT<I1D> : virtual public ImageInterface {
 public:
-  ImageIT(unsigned width, unsigned = 0, unsigned = 0) noexcept {
+  ImageIT(unsigned width, unsigned height = 0, unsigned depth = 0) noexcept(ExceptionsDisabled) {
+    if (!width || height > 1 || depth > 1)
+      postError(LogicError("1D image requires nonzero width and unit height/depth"));
     m_createInfo.imageType = ImageTypeVal<I1D>::value;
     m_createInfo.extent.width = width;
     m_createInfo.extent.height = 1;
@@ -703,7 +747,9 @@ public:
 
 template <> class ImageIT<I2D> : virtual public ImageInterface {
 public:
-  ImageIT(unsigned width, unsigned height, unsigned = 0) noexcept {
+  ImageIT(unsigned width, unsigned height, unsigned depth = 0) noexcept(ExceptionsDisabled) {
+    if (!width || !height || depth > 1)
+      postError(LogicError("2D image requires nonzero dimensions and unit depth"));
     m_createInfo.imageType = ImageTypeVal<I2D>::value;
     m_createInfo.extent.width = width;
     m_createInfo.extent.height = height;
@@ -717,7 +763,9 @@ public:
 
 template <> class ImageIT<I3D> : virtual public ImageInterface {
 public:
-  ImageIT(unsigned width, unsigned height, unsigned depth) noexcept {
+  ImageIT(unsigned width, unsigned height, unsigned depth) noexcept(ExceptionsDisabled) {
+    if (!width || !height || !depth)
+      postError(LogicError("3D image dimensions must be nonzero"));
     m_createInfo.imageType = ImageTypeVal<I3D>::value;
     m_createInfo.extent.width = width;
     m_createInfo.extent.height = height;
@@ -735,7 +783,7 @@ template <ImagePixelType ptype, ImageType itype>
 class ImageTypeInterface : public ImageIPT<ptype>, public ImageIT<itype> {
 public:
   ImageTypeInterface(VkFormat format, unsigned width, unsigned height,
-                     unsigned depth) noexcept
+                     unsigned depth) noexcept(ExceptionsDisabled)
       : ImageIPT<ptype>(format), ImageIT<itype>(width, height, depth) {}
 };
 
@@ -744,7 +792,7 @@ class BasicImage : public ImageTypeInterface<ptype, itype>,
                    public ImageArraynessT<iarr>::Type {
 public:
   BasicImage(VkFormat format, unsigned width, unsigned height, unsigned depth,
-             unsigned layers) noexcept
+             unsigned layers) noexcept(ExceptionsDisabled)
       : ImageTypeInterface<ptype, itype>(format, width, height, depth),
         ImageArraynessT<iarr>::Type(layers) {}
 };
@@ -796,7 +844,9 @@ protected:
   ImageRestInterface(VkSampleCountFlagBits samples, uint32_t mipLevels,
                      VkImageUsageFlags usage, VkImageCreateFlags flags,
                      VkImageLayout initialLayout, VkImageTiling tiling,
-                     SharingInfo const &sharingInfo) noexcept {
+                     SharingInfo const &sharingInfo) noexcept(ExceptionsDisabled) {
+    if (!mipLevels)
+      postError(LogicError("Image mip level count must be nonzero"));
     m_createInfo.usage = usage;
     m_createInfo.flags = flags;
     m_createInfo.initialLayout = initialLayout;
@@ -825,7 +875,7 @@ private:
   friend class SwapChain;
   SwapChainImage(VkImage swapChainImage, VkFormat surfaceFormat, uint32_t width,
                  uint32_t height, uint32_t layers,
-                 VkImageUsageFlags usage) noexcept
+                 VkImageUsageFlags usage) noexcept(ExceptionsDisabled)
       : ImageInterface(), BasicImage<COLOR, I2D, ARRAY>(surfaceFormat, width,
                                                         height, 1, layers),
         NonOwingImage(swapChainImage) {

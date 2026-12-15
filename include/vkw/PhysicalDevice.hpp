@@ -148,8 +148,7 @@ private:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_FEATURES
     default:
-      assert(0 && "feature value not in list");
-      return nullptr;
+      return "unknown feature";
     }
   }
 
@@ -164,8 +163,7 @@ private:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_VULKAN11_FEATURES
     default:
-      assert(0 && "feature value not in list");
-      return nullptr;
+      return "unknown feature";
     }
   }
 #endif
@@ -181,8 +179,7 @@ private:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_VULKAN13_FEATURES
     default:
-      assert(0 && "feature value not in list");
-      return nullptr;
+      return "unknown feature";
     }
   }
 #endif
@@ -190,7 +187,7 @@ private:
 public:
   template <typename T> class FeatureUnsupported : public Error {
   public:
-    FeatureUnsupported(T feature, std::string_view featureName) noexcept
+    FeatureUnsupported(T feature, std::string_view featureName)
         : Error(featureName), m_feature(feature) {}
     T feature() const noexcept { return m_feature; }
     std::string_view codeString() const noexcept override {
@@ -288,7 +285,6 @@ public:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_FEATURES
     default:
-      assert(0 && "feature value not in list");
       return false;
     }
   }
@@ -306,7 +302,7 @@ public:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_FEATURES
     default:
-      assert(0 && "feature value not in list");
+      postError(LogicError("Invalid feature identifier"));
     };
   }
 #ifdef VK_VERSION_1_2
@@ -320,7 +316,6 @@ public:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_VULKAN11_FEATURES
     default:
-      assert(0 && "feature value not in list");
       return false;
     }
   }
@@ -338,7 +333,7 @@ public:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_VULKAN11_FEATURES
     default:
-      assert(0 && "feature value not in list");
+      postError(LogicError("Invalid feature identifier"));
     };
   }
 #endif
@@ -353,7 +348,6 @@ public:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_VULKAN13_FEATURES
     default:
-      assert(0 && "feature value not in list");
       return false;
     }
   }
@@ -371,7 +365,7 @@ public:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_VULKAN13_FEATURES
     default:
-      assert(0 && "feature value not in list");
+      postError(LogicError("Invalid feature identifier"));
     };
   }
 #endif

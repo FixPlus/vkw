@@ -66,11 +66,11 @@ public:
     return std::ranges::subrange(m_bindings.begin(), m_bindings.end());
   }
 
-  const DescriptorSetLayoutBinding &binding(unsigned binding) const {
+  const DescriptorSetLayoutBinding &binding(unsigned binding) const noexcept(ExceptionsDisabled) {
     auto found = std::ranges::find_if(
         m_bindings, [&](auto &bnd) { return binding == bnd.binding; });
-    /// TODO: postError ?
-    assert(found != m_bindings.end());
+    if (found == m_bindings.end())
+      postError(LogicError("Descriptor binding does not exist"));
     return *found;
   }
 
@@ -135,7 +135,7 @@ public:
 
 class DescriptorWrite : private VkWriteDescriptorSet {
 public:
-  DescriptorWrite(unsigned binding, VkDescriptorType type) {
+  DescriptorWrite(unsigned binding, VkDescriptorType type) : VkWriteDescriptorSet{} {
     this->dstBinding = binding;
     sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
     pNext = nullptr;
@@ -208,7 +208,7 @@ public:
     m_write(1, &copy);
   }
 
-  void write(std::span<const DescriptorWrite> writes) noexcept {
+  void write(std::span<const DescriptorWrite> writes) noexcept(ExceptionsDisabled) {
     cntr::vector<VkWriteDescriptorSet, 4> rawWrites;
     std::ranges::transform(writes, std::back_inserter(rawWrites),
                            [](auto &&w) { return w.get(); });
@@ -227,8 +227,8 @@ public:
                                 return elem.binding == binding;
                               });
 
-    /// TODO: postError() ?
-    assert(found != m_dynamicOffsets.end() && "no dyn offset at binding");
+    if (found == m_dynamicOffsets.end())
+      postError(LogicError("No dynamic offset at descriptor binding"));
 
     found->offset = offset;
   }

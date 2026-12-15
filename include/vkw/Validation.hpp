@@ -176,10 +176,14 @@ private:
     CallbackEntry(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
                   VkDebugUtilsMessageTypeFlagsEXT messageType,
                   const VkDebugUtilsMessengerCallbackDataEXT *pCallbackData,
-                  void *pUserData) noexcept(ExceptionsDisabled) {
-      assert(pUserData);
-      MessageHandler &handler = *reinterpret_cast<MessageHandler *>(pUserData);
-      return handler.runCallbacks(messageSeverity, messageType, pCallbackData);
+                  void *pUserData) noexcept {
+      assert(pUserData && pCallbackData);
+      try {
+        MessageHandler &handler = *static_cast<MessageHandler *>(pUserData);
+        return handler.runCallbacks(messageSeverity, messageType, pCallbackData);
+      } catch (...) {
+        irrecoverableError(LogicError("Validation callback threw"));
+      }
     }
     VkBool32
     runCallbacks(VkDebugUtilsMessageSeverityFlagBitsEXT messageSeverity,
@@ -188,7 +192,8 @@ private:
       auto severity = __detail::toSeverity(messageSeverity);
       auto msgType = __detail::toType(messageType);
       Message message{pCallbackData->messageIdNumber,
-                      pCallbackData->pMessageIdName, pCallbackData->pMessage};
+                      pCallbackData->pMessageIdName ? pCallbackData->pMessageIdName : "",
+                      pCallbackData->pMessage ? pCallbackData->pMessage : ""};
       std::invoke(callback, severity, msgType, message);
       return severity == MsgSeverity::Error;
     }

@@ -115,6 +115,33 @@ postError invokes irrecoverable callbacks and terminates. Fatal policies do not
 unwind C++ stack frames; subprocess tests verify callbacks/diagnostics rather
 than claiming recoverable cleanup after process termination.
 
+Allocating constructors and mutators use noexcept(ExceptionsDisabled), or leave
+noexcept unspecified when ordinary value/container exceptions are supported.
+Error constructors can allocate and are not noexcept. Standard allocation failure
+propagates in recoverable contexts with exceptions enabled; an allocation failure
+inside a noexcept/fatal context terminates. Wrapper exceptions-off does not mean
+compiler-level -fno-exceptions.
+
+Public argument checks use LogicError in Release as well as Debug: buffer counts
+must be nonzero and fit VkDeviceSize, buffer/mapped payloads must be trivially
+copyable, image dimensions/layers/mips and depth/color aspects must agree, and
+builder capacities/binding/blend indices must exist. Render-pass dependency
+pointers must identify subpasses owned by that builder (null means external).
+Unknown format channel sizes report zero. Raw Vulkan validity remains the
+caller's responsibility beyond these bounded wrapper checks.
+
+Specialization constants own their byte representation. C++ bool is encoded as
+VkBool32; other payloads must be trivially copyable. DescriptorPoolInfo::info()
+and DeviceInfo::info() refresh pointers into their current owner after copies,
+moves and assignment; returned views are invalidated by mutation/destruction.
+CompiledInstanceCreateInfo intentionally permits neither copying nor moving.
+Private generator macros do not replace application STRINGIFY definitions.
+
+Recorder destruction treats failed vkEndCommandBuffer as irrecoverable in both
+exception modes. Validation callbacks turn optional null message strings into
+empty views and contain user exceptions at the C boundary with an irrecoverable
+error. Tests exercise these fatal policies in subprocesses.
+
 Destruction, guard violations and errors that cannot be recovered locally use a
 fatal policy in either option configuration. Callbacks receive the Error for
 logging; they must not throw. Tests isolate fatal paths, and recoverable failure
@@ -134,9 +161,8 @@ already consistent behavior:
 
 | Task | Remaining contract work |
 | --- | --- |
-| R19 | Audit allocating noexcept functions/error constructors, assert-only public argument validation, and recorder end failures (primary errors were ignored; secondary destructor checks could throw). |
 | R21 | Make image metadata/view ownership boundaries and queue-family storage explicit across moves. |
-| R25 | Replace assert-only detailed allocation statistics with documented values. |
+| R25 | Replace the explicit unsupported detailed-statistics error with documented values. |
 | R26 | Finish supported linear staging-image capability checks, mapping and row-pitch access. |
 
 Raw Vulkan structs and entry points remain an escape hatch; callers still obey

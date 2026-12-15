@@ -2,6 +2,8 @@
 #define VKRENDERER_BUFFER_HPP
 
 #include <vkw/Allocation.hpp>
+#include <limits>
+#include <type_traits>
 
 namespace vkw {
 
@@ -54,7 +56,9 @@ protected:
   VkBufferCreateInfo m_createInfo{};
 };
 
-template <typename T> class Buffer : public BufferBase {
+template <typename T>
+  requires std::is_trivially_copyable_v<T>
+class Buffer : public BufferBase {
 public:
   Buffer(DeviceAllocator &allocator, uint64_t count, VkBufferUsageFlags usage,
          AllocationCreateInfo const &allocCreateInfo,
@@ -68,8 +72,10 @@ public:
   uint64_t size() const noexcept { return m_count; }
 
 private:
-  VkBufferCreateInfo m_fillInfo(uint64_t count, VkBufferUsageFlags usage,
-                                SharingInfo const &sharingInfo) noexcept {
+  static VkBufferCreateInfo m_fillInfo(uint64_t count, VkBufferUsageFlags usage,
+                                SharingInfo const &sharingInfo) noexcept(ExceptionsDisabled) {
+    if (!count || count > (std::numeric_limits<VkDeviceSize>::max)() / sizeof(T))
+      postError(LogicError("Buffer element count must be nonzero and fit VkDeviceSize"));
     VkBufferCreateInfo createInfo{};
     createInfo.size = count * sizeof(T);
     createInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;

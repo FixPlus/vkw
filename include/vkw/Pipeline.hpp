@@ -11,6 +11,7 @@
 #include <functional>
 #include <optional>
 #include <span>
+#include <type_traits>
 
 namespace vkw {
 
@@ -30,15 +31,21 @@ public:
   bool empty() const noexcept { return m_entries.empty(); }
 
   template <typename T>
+    requires std::is_trivially_copyable_v<T>
   void addConstant(T const &constant,
                    uint32_t id) noexcept(ExceptionsDisabled) {
+    if constexpr (std::is_same_v<std::remove_cv_t<T>, bool>) {
+      // VUID-VkSpecializationMapEntry-constantID-00776: boolean uses VkBool32.
+      VkBool32 encoded = constant ? VK_TRUE : VK_FALSE;
+      return addConstant(encoded, id);
+    }
     constexpr auto size = sizeof(constant);
     if (std::find_if(m_entries.begin(), m_entries.end(),
                      [id](VkSpecializationMapEntry const &entry) {
                        return entry.constantID == id;
                      }) != m_entries.end())
       postError(LogicError(
-          "Tying to assign duplicate specialization constants. id = " +
+          "Trying to assign duplicate specialization constants. id = " +
           std::to_string(id)));
 
     auto offset = m_data.size();
@@ -739,12 +746,14 @@ public:
 
   GraphicsPipelineCreateInfo &
   addBlendState(VkPipelineColorBlendAttachmentState state,
-                uint32_t attachment) noexcept {
-    m_blendStates.at(attachment) = state;
+                uint32_t attachment) noexcept(ExceptionsDisabled) {
+    if (attachment >= m_blendStates.size())
+      postError(LogicError("Blend color attachment is out of range"));
+    m_blendStates[attachment] = state;
     return *this;
   }
 
-  GraphicsPipelineCreateInfo &addDynamicState(VkDynamicState state) noexcept {
+  GraphicsPipelineCreateInfo &addDynamicState(VkDynamicState state) noexcept(ExceptionsDisabled) {
     if (std::find(m_dynStates.begin(), m_dynStates.end(), state) ==
         m_dynStates.end()) {
       m_dynStates.emplace_back(state);
@@ -866,7 +875,7 @@ public:
 
   RenderPass const *pass() const noexcept { return m_renderPass; }
 
-  template <typename Stage> auto shader() const noexcept {
+  template <typename Stage> auto shader() const noexcept(ExceptionsDisabled) {
     return m_getStage<Stage>(m_shaders);
   }
 

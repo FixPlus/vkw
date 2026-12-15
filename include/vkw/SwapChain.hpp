@@ -70,9 +70,9 @@ public:
   }
 
   uint32_t currentImage() const noexcept(ExceptionsDisabled) {
-    assert(m_currentImage && "No image has been acquired yet");
-
-    return m_currentImage.value();
+    if (!m_currentImage)
+      postError(LogicError("No image has been acquired yet"));
+    return *m_currentImage;
   }
 
   Extension<ext::KHR_swapchain> const &extension() const noexcept {
