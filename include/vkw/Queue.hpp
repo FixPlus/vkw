@@ -150,6 +150,8 @@ private:
   VkPresentInfoKHR m_info{};
 };
 
+// Owns handle arrays, not submitted resources. Handles outlive GPU completion;
+// the arrays need only survive the submit call. Serialize the underlying queue.
 class SubmitInfo final {
 public:
   SubmitInfo() = default;

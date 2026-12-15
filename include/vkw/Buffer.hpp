@@ -5,6 +5,8 @@
 
 namespace vkw {
 
+// Owns allocation storage and scalar metadata. Creation pointers are consumed
+// synchronously; mapped spans borrow storage and require host/GPU synchronization.
 class BufferBase : public Allocation<VkBuffer>, public ReferenceGuard {
 public:
   BufferBase(

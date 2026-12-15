@@ -13,6 +13,9 @@ The project is a work in progress.
 - SPIR-V linking and reflection through SPIRV-Tools and SPIRV-Reflect.
 - A shared runtime with a C ABI, alongside the C++ headers.
 
+See [ownership, moves, threading and errors](docs/contracts.md) for API lifetime
+contracts.
+
 See [verification and release gates](docs/verification.md) for enforced CI,
 platform distinctions and local negative controls.
 

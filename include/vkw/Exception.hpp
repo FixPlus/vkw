@@ -76,6 +76,8 @@ inline void addIrrecoverableErrorCallback(auto &&callback) {
       std::forward<decltype(callback)>(callback));
 }
 
+// Fatal callbacks must not throw. Fatal termination does not unwind C++ frames;
+// wrapper exceptions-off does not disable standard C++ exceptions globally.
 // postError may do two things in accordance to how project was configured
 // If project was configured with VKW_ENABLE_EXCEPTIONS=On then it
 // will throw instance of e. Otherwise, it will call irrecoverableError(e)
