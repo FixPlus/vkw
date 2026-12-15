@@ -602,6 +602,7 @@ public:
       return *this;
     m_info = another.m_info;
     m_colorAttachments = std::move(another.m_colorAttachments);
+    m_info.pColorAttachmentFormats = m_colorAttachments.data();
     return *this;
   }
   RenderingFormatInfo &operator=(const RenderingFormatInfo &another) {

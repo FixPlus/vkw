@@ -1,0 +1,27 @@
+; Output a vec4 color supplied by a 16-byte push constant.
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint Fragment %main "main" %color
+OpExecutionMode %main OriginUpperLeft
+OpDecorate %color Location 0
+OpDecorate %push_block Block
+OpMemberDecorate %push_block 0 Offset 0
+%void = OpTypeVoid
+%function = OpTypeFunction %void
+%float = OpTypeFloat 32
+%v4float = OpTypeVector %float 4
+%uint = OpTypeInt 32 0
+%zero = OpConstant %uint 0
+%output_v4float = OpTypePointer Output %v4float
+%color = OpVariable %output_v4float Output
+%push_block = OpTypeStruct %v4float
+%push_block_pointer = OpTypePointer PushConstant %push_block
+%push = OpVariable %push_block_pointer PushConstant
+%push_v4float = OpTypePointer PushConstant %v4float
+%main = OpFunction %void None %function
+%entry = OpLabel
+%address = OpAccessChain %push_v4float %push %zero
+%value = OpLoad %v4float %address
+OpStore %color %value
+OpReturn
+OpFunctionEnd
