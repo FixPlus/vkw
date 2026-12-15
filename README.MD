@@ -9,6 +9,7 @@ vkw - Vulkan API Wrapper. It is lightweight C++ wrapper over Vulkan library. Thi
 * Boost: 1.91+
 * Python 3.10+
 * Vulkan SDK 1.4.328+: https://vulkan.lunarg.com/
+* GoogleTest CMake package (when `BUILD_TESTING=ON`, the default)
 
 Older versions of components may work, but are not tested with.
 
@@ -43,18 +44,18 @@ it inside WSL. If flakes are disabled, add
 
 ```bash
 git submodule update --init --recursive
-nix build path:.
-nix flake check path:.
-nix develop path:.
+nix build .
+nix flake check -L
+nix develop
 # Inside the development shell:
 cmake -S . -B build/nix -G Ninja
 cmake --build build/nix
+ctest --test-dir build/nix --output-on-failure --no-tests=error
 ```
 
-`path:.` includes new, untracked flake files while reviewing local changes. Once
-these files are tracked, `nix build .` and `nix develop .` work as well. Nixpkgs is
-pinned to a full revision in `flake.nix`, including Boost 1.91 and compatible Vulkan
-tools. `flake.lock` records the verified Nixpkgs content hash; retain it for releases.
+The Git-backed flake includes files known to Git; make new test sources visible
+to Git before verifying them with Nix. Nixpkgs is pinned to a full revision in
+`flake.nix`, including Boost 1.91 and compatible Vulkan tools. `flake.lock` records the verified Nixpkgs content hash; retain it for releases.
 To update dependencies, change the Nixpkgs revision and regenerate the lock file.
 The x86-64 Linux package, both installed-consumer configurations, and a development
 shell build with examples passed in WSL NixOS. ARM64 outputs passed evaluation with
@@ -65,7 +66,8 @@ strings otherwise becomes invalid POSIX shell code in build/check phases.
 To consume this library from another flake, use the Git source (with its submodule)
 and add `vkw.packages.${system}.vkw` to the application's `buildInputs`, or use the
 overlay. For example, the input URL is `git+https://github.com/FixPlus/vkw`.
-The package accepts `enableExceptions` and `enableReferenceGuard` through `.override`.
+The package accepts `enableExceptions`, `enableReferenceGuard`, and `enableTests`
+through `.override`. Tests are enabled by default.
 The development shell provides dependencies; pass the matching `VKW_ENABLE_*` CMake
 options explicitly when developing a non-default configuration.
 
@@ -95,9 +97,9 @@ are omitted and Linux builds do not fetch or accept the SDK.
 
 ```bash
 # Run on x86_64-linux, after accepting Microsoft's terms:
-VKW_ACCEPT_MSVC_LICENSE=1 nix build --impure path:.#vkw-windows-msvc
+VKW_ACCEPT_MSVC_LICENSE=1 nix build --impure .#vkw-windows-msvc
 # Check both Linux packages and the Windows cross-build:
-VKW_ACCEPT_MSVC_LICENSE=1 nix flake check --impure path:.
+VKW_ACCEPT_MSVC_LICENSE=1 nix flake check --impure -L
 ```
 
 The output is `packages.x86_64-linux.vkw-windows-msvc`, containing `bin/vkwrt.dll`,
@@ -110,12 +112,97 @@ processed by Linux ELF fixup/strip hooks. LLD uses `/Brepro` for deterministic P
 output.
 
 The build cross-links an installed consumer executable and prints the DLL's PE
-headers/imports. It does not execute Windows programs on Linux. The full cross-build
-and consumer cross-link passed in WSL NixOS. The resulting DLL/import library also
+headers/imports. The Nix build sandbox does not execute Windows programs. The
+full cross-build and consumer cross-link passed in WSL NixOS. The resulting DLL/import library also
 passed the installed-consumer test when compiled with MSVC 19.44 and run on Windows.
 GPU rendering and driver integration are not covered by these checks. Windows ARM64
 and Debug cross-builds are not exposed. Clang targets the MSVC ABI; it does not run
 Microsoft's `cl.exe`.
+
+## Unit tests
+
+CMake's `BUILD_TESTING` option defaults to `ON`. Supply an installed GoogleTest
+CMake package (`GTest_DIR` or `CMAKE_PREFIX_PATH` if needed), or use `nix develop`,
+which supplies it automatically. Set `-DBUILD_TESTING=OFF` for a library-only
+build. Tests link `GTest::gtest_main` privately; consumers of the installed vkw
+package do not need GoogleTest.
+
+```bash
+nix develop --command cmake -S . -B build/nix -G Ninja -DCMAKE_BUILD_TYPE=Debug
+nix develop --command cmake --build build/nix --parallel 4
+nix develop --command ctest --test-dir build/nix --output-on-failure --no-tests=error
+```
+
+Add `TEST` cases in `test/unit` and list new sources on `vkw_unit_tests` in its
+`CMakeLists.txt`. CTest discovers individual cases using
+[`gtest_discover_tests`](https://cmake.org/cmake/help/latest/module/GoogleTest.html)
+with `DISCOVERY_MODE PRE_TEST`, so compilation never runs target executables.
+Use `ctest --test-dir build/nix -L unit --output-on-failure` to run unit tests.
+For Visual Studio builds, add `-C Release` to the CTest command.
+
+The starter `LibraryTest.InitializesWithDefaultLoader` constructs `vkw::Library`
+and queries the loader's API version. It requires a working Vulkan loader,
+but creates no instance/device and needs no physical GPU. Linux `nix build` and
+`nix flake check -L` run this suite in the package's `checkPhase`. The flake checks
+cover both default options and exceptions disabled/reference guard enabled,
+alongside the existing installed-consumer smoke tests.
+
+The Windows cross-build compiles GoogleTest with the same MSVC-ABI toolchain
+and `/MD` CRT, but does not execute target binaries in Nix's build sandbox. Its
+separate `tests` output contains a runnable unit-test bundle. From WSL, with the
+checkout on a Windows-accessible drive and Windows interop enabled:
+
+```bash
+tests_pkg=$(VKW_ACCEPT_MSVC_LICENSE=1 nix build --impure --no-link --print-out-paths \
+  '.#vkw-windows-msvc^tests')
+mkdir -p build/wsl-cross-unit-tests
+cp -R "$tests_pkg"/. build/wsl-cross-unit-tests/
+nix develop --command ctest --test-dir build/wsl-cross-unit-tests \
+  --output-on-failure --no-tests=error
+```
+
+This bundle runs the full GoogleTest suite as one CTest test. For individual
+case filtering, invoke `build/wsl-cross-unit-tests/bin/vkw_unit_tests.exe` with
+`--gtest_filter=LibraryTest.*`. Windows must provide `vulkan-1.dll` and the
+Microsoft Visual C++ Redistributable. See [AGENTS.md](AGENTS.md) for WSL setup
+and the additional installed-consumer cross-test procedure.
+
+### Testing Vulkan devices without a GPU
+
+The normal Vulkan loader can load a test driver: set `VK_DRIVER_FILES` to the
+absolute path of its ICD JSON manifest. This overrides normal driver discovery;
+`VK_ICD_FILENAMES` is the deprecated equivalent. The manifest names the driver's
+shared library. See the [loader driver interface](https://github.com/KhronosGroup/Vulkan-Loader/blob/main/docs/LoaderDriverInterface.md#overriding-the-default-driver-discovery).
+
+[Khronos Vulkan-Tools' mock ICD](https://github.com/KhronosGroup/Vulkan-Tools/tree/main/icd)
+is a suitable next fixture for device enumeration, capability handling, and
+resource creation/destruction tests through the real loader. Its documented
+baseline is a null driver with a fixed simulated device configuration. It does
+not execute shaders or produce rendering results; its README lists call/parameter
+expectation tracking as future work, so it is not a GoogleMock replacement.
+Build the `VkICD_mock_icd` target from a Vulkan-Tools revision matching the test
+headers and retain its generated `VkICD_mock_icd.json` beside the driver library.
+For Linux, after building that ICD:
+
+```bash
+VK_DRIVER_FILES="$MOCK_ICD_DIR/VkICD_mock_icd.json" \
+  nix develop --command ctest --test-dir build/nix --output-on-failure
+```
+
+`MOCK_ICD_DIR` must be an absolute path to the mock driver's output directory.
+Windows tests need a Windows-built ICD DLL and a Windows manifest path; a Linux
+`.so` cannot be used by a Windows executable. When launching from WSL, forward
+`VK_DRIVER_FILES` using `WSLENV`'s `/p` translation, or set it in PowerShell before
+running the test executable. The current starter test does not require this ICD;
+packaging and exercising the mock driver is future work.
+
+For tests that check actual shader or image results, consider
+[SwiftShader](https://github.com/google/swiftshader), a CPU Vulkan implementation
+available on Linux and Windows, selected through its `vk_swiftshader_icd.json`.
+For narrowly controlled symbol/failure tests, the existing
+`vkw::VulkanLibraryLoader` injection interface can supply a fake
+`vkGetInstanceProcAddr` directly; that approach bypasses the system loader/ICD
+and tests a different boundary.
 
 ## Building directly on Windows with MSVC
 

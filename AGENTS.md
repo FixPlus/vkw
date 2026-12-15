@@ -52,7 +52,7 @@ When automating from PowerShell, write multiline Bash helpers under `build/`
 with LF endings. For example, invoke `build/nix-helper.sh` from PowerShell with:
 
 ```powershell
-wsl -d NixOS --cd "$env:REPO_ROOT" --exec bash build/nix-helper.sh
+wsl -d NixOS --cd "$env:REPO_ROOT" --exec bash -l build/nix-helper.sh
 ```
 
 This selects the repository as the working directory and avoids nested
@@ -66,9 +66,13 @@ nix flake check -L
 ```
 
 `build/nix-linux` links to the installed runtime, headers, and CMake package.
-The host-system checks build the library and run the installed consumer with
-default options and with exceptions disabled/reference guard enabled.
+The host-system checks build the library, run its GoogleTest suite through
+CTest, and run the installed consumer with default options and with exceptions
+disabled/reference guard enabled. Both configurations run the unit tests.
 Successful builds/checks are cached; relevant source changes trigger rebuilds.
+`nix flake check` builds the derivations declared under `checks.<system>` in
+`flake.nix`; the package's `checkPhase` invokes CTest, which discovers the tests
+registered by `gtest_discover_tests` in `test/unit/CMakeLists.txt`.
 
 Evaluate every supported system without building foreign-architecture binaries:
 
@@ -87,12 +91,22 @@ Use the noninteractive form in agent tools:
 nix develop --command cmake -S . -B build/nix-dev -G Ninja \
   -DCMAKE_BUILD_TYPE=Debug -DVKW_ENABLE_EXAMPLE_BUILD=ON
 nix develop --command cmake --build build/nix-dev --parallel 4
+nix develop --command ctest --test-dir build/nix-dev --output-on-failure --no-tests=error
 ```
 
 For interactive work, `nix develop` opens a shell with the same dependencies;
-`exit` returns to the previous shell. The main CMake build compiles the library
-and examples. The automated test entry point is `nix flake check`, not CTest in
-the main build directory.
+`exit` returns to the previous shell. The main CMake build compiles the library,
+examples, and unit tests. `BUILD_TESTING` defaults to `ON`; setting it to `OFF`
+omits the tests and GoogleTest dependency. GoogleTest is supplied by Nix, or by
+an installed CMake package for ordinary builds (`GTest_DIR`/`CMAKE_PREFIX_PATH`).
+It is not fetched at configure time or exported as a library dependency.
+
+Add new `TEST` cases under `test/unit`, and list additional source files on the
+`vkw_unit_tests` target. CTest discovers cases when tests run (`PRE_TEST`), so
+cross-compilation never executes a Windows binary during the build. Use
+`ctest --test-dir build/nix-dev -L unit --output-on-failure` to select unit tests.
+The starter test constructs `vkw::Library` and queries the loader's API version;
+it creates no Vulkan instance or device and needs no GPU.
 
 ## Cross-build Windows and run the Nix checks
 
@@ -110,7 +124,9 @@ VKW_ACCEPT_MSVC_LICENSE=1 nix flake check --impure -L
 The Windows output contains `bin/vkwrt.dll`, `lib/vkwrt.lib`, headers, and CMake
 exports. Its install check cross-compiles and links `nix/tests` against that
 installed package and inspects the PE imports. **That Nix check does not execute
-the Windows consumer.** Use the next procedure for runtime testing.
+the Windows consumer or unit tests.** The separate `tests` output retains
+`vkw_unit_tests.exe`, `vkwrt.dll`, and a relocatable CTest entry point. Use the
+next procedure for runtime testing.
 
 ## Run the cross-compiled tests through WSL Windows interop
 
@@ -120,7 +136,24 @@ Vulkan loader (`vulkan-1.dll`). The consumer needs no Vulkan device or rendering
 capability. Keep its executable under the Windows-accessible `$REPO_ROOT`
 checkout, such as a mounted Windows drive, so Windows can access it.
 
-From the prepared WSL shell, after the Windows build above:
+Run the actual Nix-built unit tests from the prepared WSL shell:
+
+```bash
+tests_pkg=$(VKW_ACCEPT_MSVC_LICENSE=1 nix build --impure --no-link --print-out-paths \
+  '.#vkw-windows-msvc^tests')
+mkdir -p build/wsl-cross-unit-tests
+cp -R "$tests_pkg"/. build/wsl-cross-unit-tests/
+nix develop --command ctest --test-dir build/wsl-cross-unit-tests \
+  --output-on-failure --no-tests=error
+```
+
+This bundle runs all GoogleTest cases as one CTest test (`vkw.unit`). For case
+filtering, run `build/wsl-cross-unit-tests/bin/vkw_unit_tests.exe` with
+`--gtest_filter=LibraryTest.*`. The native source-build CTest entry point lists
+individual cases. The bundle contains no Linux libraries; its GoogleTest is
+statically linked and uses the same `/MD` CRT as the runtime.
+
+To additionally rebuild and run the installed-consumer smoke test:
 
 ```bash
 nix develop --command bash <<'BASH'

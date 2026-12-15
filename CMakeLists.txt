@@ -6,6 +6,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 project(vkw VERSION 0.0.4 LANGUAGES CXX C)
 include(GNUInstallDirs)
+include(CTest)
 
 option(VKW_ENABLE_REFERENCE_GUARD "Toggle ReferenceGuard checker. Defaulted OFF" OFF)
 option(VKW_ENABLE_EXCEPTIONS "Toggle exception use. Defaulted ON" ON)
@@ -34,6 +35,10 @@ configure_file(${VKW_VMA_INCLUDE_DIR}/vk_mem_alloc.h ${CMAKE_CURRENT_BINARY_DIR}
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/include/vma/vk_mem_alloc.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/vma)
 
 add_subdirectory(source)
+
+if(BUILD_TESTING)
+    add_subdirectory(test/unit)
+endif()
 
 if(VKW_ENABLE_EXAMPLE_BUILD)
     message(STATUS "Building examples...")
