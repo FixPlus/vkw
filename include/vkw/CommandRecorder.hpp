@@ -169,7 +169,7 @@ public:
                      const FrameBuffer &frameBuffer,
                      VkCommandBufferUsageFlags flags = 0)
       : DescriptorRecorder(buffer),
-        m_ender(buffer, PassEnder(m_symbols, true, false)) {
+        m_ender(nullptr, PassEnder(m_symbols, true, false)) {
     VkCommandBufferBeginInfo info{};
     info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     info.pNext = nullptr;
@@ -183,6 +183,7 @@ public:
 
     info.pInheritanceInfo = &inhInfo;
     VK_CHECK_RESULT(m_symbols->vkBeginCommandBuffer(m_buffer, &info));
+    m_ender.reset(buffer);
   }
 
   void bindPipeline(GraphicsPipeline const &pipeline) noexcept {
@@ -376,7 +377,7 @@ private:
 class BufferRecorder final {
 public:
   BufferRecorder(PrimaryCommandBuffer &buffer, VkCommandBufferUsageFlags flags)
-      : m_buffer(&buffer, RecordEnder{&buffer.parent().parent().core<1, 0>()}) {
+      : m_buffer(nullptr, RecordEnder{&buffer.parent().parent().core<1, 0>()}) {
     VkCommandBufferBeginInfo info{};
     info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     info.pNext = nullptr;
@@ -384,6 +385,7 @@ public:
     info.pInheritanceInfo = nullptr;
     VK_CHECK_RESULT(buffer.parent().parent().core<1, 0>().vkBeginCommandBuffer(
         buffer, &info));
+    m_buffer.reset(&buffer);
   }
   RenderPassRecorder
   beginRenderPass(const FrameBuffer &frameBuffer, VkRect2D renderArea,
