@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED TRUE)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-project(vkw VERSION 0.0.4 LANGUAGES CXX C)
+project(vkw VERSION 0.0.5 LANGUAGES CXX C)
 include(GNUInstallDirs)
 include(CTest)
 include(nix/tests/api/Warnings.cmake)

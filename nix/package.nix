@@ -25,7 +25,7 @@
 
 stdenv.mkDerivation {
   pname = "vkw";
-  version = "0.0.4";
+  version = "0.0.5";
 
   # Keep local builds, IDE state and unrelated files out of the store.
   src = lib.fileset.toSource {
