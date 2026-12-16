@@ -3,6 +3,7 @@
 #include <vkw/CommandRecorder.hpp>
 #include <vkw/Queue.hpp>
 #include <vkw/StagingBuffer.hpp>
+#include <vkw/StagingImage.hpp>
 #include <vkw/UniformBuffer.hpp>
 
 static_assert(STRINGIFY(application_macro) == 91);
@@ -21,6 +22,11 @@ static_assert(!noexcept(vkw::LogicError("allocation may fail")));
 static_assert(noexcept(std::declval<vkw::GraphicsPipelineCreateInfo &>()
                            .addDynamicState(VK_DYNAMIC_STATE_VIEWPORT)) ==
               vkw::ExceptionsDisabled);
+
+static_assert(std::is_convertible_v<const vkw::StagingImage &, VkImage>);
+VkImage stagingImageHandle(const vkw::StagingImage &image) {
+  return static_cast<VkImage>(image);
+}
 
 struct Vertex : vkw::AttributeBase<vkw::VertexAttributeType::VEC2F> {
   float xy[2];

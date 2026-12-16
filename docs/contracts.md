@@ -156,13 +156,6 @@ Linux rejects invalid alignment and checked arithmetic overflow with null;
 Windows uses the CRT's alignment preconditions. Allocation callbacks are noexcept
 and must report failure without throwing.
 
-The following implementation gaps are explicitly assigned, not promised as
-already consistent behavior:
-
-| Task | Remaining contract work |
-| --- | --- |
-| R26 | Finish supported linear staging-image capability checks, mapping and row-pitch access. |
-
 Raw Vulkan structs and entry points remain an escape hatch; callers still obey
 Vulkan validity, feature and external-synchronization requirements. The wrappers
 are not a replacement for validation-layer or presentation/hardware testing.
@@ -189,7 +182,9 @@ spelling alias for the existing NonOwingImage class. Borrowed objects never free
 images. Recreating/destroying a swapchain invalidates its borrowed images/views;
 no swapchain ownership is transferred. Complete subresource ranges preserve
 color, depth and stencil aspect metadata; this does not add a rendered-stencil
-workflow claim. StagingImage's mapping completion remains R26.
+workflow claim. [Staging images](staging-images.md) expose persistent host-visible
+mapping and the actual single-plane linear subresource layout. Respect its
+offset/rowPitch and explicit flush, invalidate, layout and completion rules.
 
 Detailed allocator statistics are owned snapshots, including per-heap/type
 counts and budget estimates. Serialize queries with allocator mutations; driver

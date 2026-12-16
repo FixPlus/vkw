@@ -2,6 +2,7 @@ include(../cmake/generate_headers.cmake)
 
 vkw_generate_headers(generate_headers.py SymbolTable.inc)
 vkw_generate_headers(generate_device_feature_map.py DeviceFeatures.inc)
+vkw_generate_headers(generate_format_map.py FormatMap.inc)
 vkw_generate_headers(generate_type_constructors.py VulkanTypeTraits.inc)
 vkw_generate_headers_with_args(generate_layer_map.py LayerMap.inc "${VULKAN_LAYER_DESC_LOCATION}")
 
