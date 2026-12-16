@@ -125,6 +125,11 @@ public:
       Device const &device,
       VkPipelineLayoutCreateFlags flags = 0) noexcept(ExceptionsDisabled)
       : PipelineLayoutInfo(flags), vk::PipelineLayout(device, info()) {}
+  PipelineLayout(
+      Device const &device,
+      PipelineLayoutInfo const &configuration) noexcept(ExceptionsDisabled)
+      : PipelineLayoutInfo(configuration), vk::PipelineLayout(device, info()) {}
+
   template <forward_range_of<DescriptorSetLayout const> T>
   PipelineLayout(
       Device const &device, T const &setLayouts,

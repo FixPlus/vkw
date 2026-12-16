@@ -2,6 +2,7 @@
 #include <vkw/Pipeline.hpp>
 #include "DeviceFixture.hpp"
 #include "MinimalShaders.hpp"
+#include "DispatchOverride.hpp"
 #include <cstring>
 
 namespace {
@@ -29,6 +30,45 @@ void inspect(const VkSpecializationInfo *info) {
   EXPECT_EQ(second, 3.5f);
 }
 using PipelineInfoTest = DeviceFixture;
+PFN_vkCreatePipelineLayout originalLayoutCreate;
+std::vector<VkDescriptorSetLayout> capturedLayouts;
+std::vector<VkPushConstantRange> capturedRanges;
+VkPipelineLayoutCreateFlags capturedFlags;
+VKAPI_ATTR VkResult VKAPI_CALL captureLayout(VkDevice device,
+    const VkPipelineLayoutCreateInfo *info, const VkAllocationCallbacks *allocator, VkPipelineLayout *out) {
+  capturedFlags = info->flags;
+  capturedLayouts.assign(info->pSetLayouts, info->pSetLayouts + info->setLayoutCount);
+  capturedRanges.assign(info->pPushConstantRanges, info->pPushConstantRanges + info->pushConstantRangeCount);
+  auto copy = *info;
+  // Capture an extension flag without requiring that device extension here.
+  copy.flags = 0;
+  return originalLayoutCreate(device, &copy, allocator, out);
+}
+TEST_F(PipelineInfoTest, ForwardsConfiguredLayoutAndOwnsCopiedAndMovedRanges) {
+  vkw::DescriptorSetLayout descriptor(*device);
+  const VkPushConstantRange range{VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 16, 16};
+  vkw::PipelineLayoutInfo configuration(descriptor, {&range, 1}, VK_PIPELINE_LAYOUT_CREATE_INDEPENDENT_SETS_BIT_EXT);
+  auto copy = configuration;
+  EXPECT_NE(copy.info().pPushConstantRanges, configuration.info().pPushConstantRanges);
+  EXPECT_NE(copy.info().pSetLayouts, configuration.info().pSetLayouts);
+  configuration = vkw::PipelineLayoutInfo{};
+  auto moved = std::move(copy);
+  copy = moved;
+  moved = vkw::PipelineLayoutInfo{};
+  configuration = std::move(copy);
+  auto &core = const_cast<vkw::DeviceCore<1, 0> &>(device->core<1, 0>());
+  originalLayoutCreate = core.vkCreatePipelineLayout;
+  DispatchOverride capture(core.vkCreatePipelineLayout, &captureLayout);
+  vkw::PipelineLayout layout(*device, configuration);
+  ASSERT_EQ(capturedLayouts.size(), 1u);
+  EXPECT_EQ(capturedLayouts[0], static_cast<VkDescriptorSetLayout>(descriptor));
+  ASSERT_EQ(capturedRanges.size(), 1u);
+  EXPECT_EQ(capturedRanges[0].stageFlags, range.stageFlags);
+  EXPECT_EQ(capturedRanges[0].offset, 16u);
+  EXPECT_EQ(capturedRanges[0].size, 16u);
+  EXPECT_EQ(capturedFlags, VK_PIPELINE_LAYOUT_CREATE_INDEPENDENT_SETS_BIT_EXT);
+  EXPECT_EQ(layout.info().pushConstantRangeCount, 1u);
+}
 TEST_F(PipelineInfoTest, ComputeOwnsTemporaryConstantsAcrossCopiesAndMoves) {
   vkw::PipelineLayout layout(*device, vkw::PipelineLayoutInfo{});
   vkw::ComputeShader shader(*device, minimalShader(VK_SHADER_STAGE_COMPUTE_BIT));

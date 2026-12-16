@@ -28,7 +28,7 @@ jobs:
           mkdir -p build/ci
           nix develop --command python3 scripts/ci/format.py --check 2>&1 | tee build/ci/format.log
           nix develop --command python3 scripts/ci/format.py --self-test 2>&1 | tee build/ci/format-controls.log
-      - name: Packages, SwiftShader tests and public API matrix
+      - name: Packages, SwiftShader core/synchronization validation and public API matrix
         shell: bash
         run: |
           set -euo pipefail

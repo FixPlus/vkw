@@ -423,3 +423,15 @@ resource workflows with instrumentation still enabled.
 - In this shared Windows/WSL checkout, repository-local `core.autocrlf=true`
   matches Windows Git. If WSL alone reports the whole repository modified,
   inspect Git's configuration before editing or normalizing source files.
+
+
+## Core/synchronization validation regression gate
+
+Linux Nix packages run the valid-workflow validation gate in both runtime option
+configurations. For a development build, configure `-DVKW_TEST_VALIDATION=ON`,
+then run `ctest --test-dir build/nix-dev -L validation --output-on-failure --no-tests=error`
+through `nix develop --command`. The dev shell supplies the pinned layer directory
+and ICD. Missing prerequisites fail configuration/setup. Two isolated negative
+controls require actual core and synchronization diagnostics and failed test
+processes. Failure-injection tests remain separate; applications/examples do not
+enable validation by default. See `docs/verification.md` for scope and commands.

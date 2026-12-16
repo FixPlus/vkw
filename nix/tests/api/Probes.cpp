@@ -88,6 +88,10 @@ void pipelineApis(vkw::Device &device, vkw::PipelineLayout &layout,
                   const vkw::ComputeShader &compute) {
   std::span<const vkw::DescriptorSetLayout> layouts;
   vkw::PipelineLayout rangeLayout(device, layouts);
+  VkPushConstantRange push{VK_SHADER_STAGE_COMPUTE_BIT, 0, 4};
+  vkw::PipelineLayoutInfo configuration(layouts, {&push, 1});
+  vkw::PipelineLayout configured(device, configuration);
+  vkw::PipelineLayout empty(device, vkw::PipelineLayoutInfo{});
   vkw::VertexInputStateCreateInfo<vkw::per_vertex<Vertex>> input;
   vkw::RenderingFormatInfo formats;
   vkw::GraphicsPipelineCreateInfo graphics(formats, layout);
@@ -103,6 +107,8 @@ void descriptorAndCommandApis(vkw::PrimaryCommandBuffer &primary,
                               vkw::PipelineLayout &layout,
                               vkw::DescriptorSet &set, vkw::Queue &queue,
                               vkw::Fence &fence) {
+  set.setDynamicOffset(1, 16);
+  set.setDynamicOffset(4, 64, 1);
   vkw::DescriptorRecorder recorder(primary);
   std::array sets{std::ref(set)};
   recorder.bindDescriptorSets(layout, VK_PIPELINE_BIND_POINT_COMPUTE, sets, 0);
@@ -130,4 +136,22 @@ void enabledNativeSurfaces(const vkw::Instance &instance) {
 #ifdef VK_USE_PLATFORM_WIN32_KHR
   vkw::Surface win32(instance, HINSTANCE{}, HWND{});
 #endif
+}
+
+void presentationApis(vkw::SwapChain &chain, vkw::Semaphore &semaphore) {
+  std::array chains{std::ref(chain)};
+  std::array waits{std::ref(semaphore)};
+  vkw::PresentInfo single(chain);
+  vkw::PresentInfo withSemaphore(chain, semaphore);
+  vkw::PresentInfo withWaits(chain, waits);
+  vkw::PresentInfo ranges(chains, waits);
+  std::span<const vkw::SwapChain> chainSpan(&chain, 1);
+  std::span<const vkw::Semaphore> semaphoreSpan(&semaphore, 1);
+  vkw::PresentInfo spans(chainSpan, semaphoreSpan);
+  auto copy = ranges;
+  auto moved = std::move(copy);
+  single = moved;
+  ranges = std::move(single);
+  ranges.updateImages();
+  (void)static_cast<VkPresentInfoKHR>(ranges);
 }

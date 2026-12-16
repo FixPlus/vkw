@@ -194,3 +194,46 @@ counts and budget estimates. Serialize queries with allocator mutations; driver
 budget usage is not a free-memory guarantee. See
 [allocation statistics](allocation-statistics.md) for field meanings and the
 legacy available field's compatibility behavior.
+
+
+## Corrected configuration and result paths (R28-R33)
+
+`PipelineLayout(device, PipelineLayoutInfo)` consumes the complete configuration,
+including descriptor layouts, push-constant ranges and flags. Earlier versions
+accepted this range-like object but discarded its ranges and flags. Existing
+single-layout and layout-range constructors remain available. The info owns its
+handle/range arrays and rebuilds views on demand after copies and moves; referenced
+descriptor layout wrappers must still outlive it.
+
+Dynamic buffer offsets are passed in set order, ascending binding, then ascending
+array element. `setDynamicOffset(binding, offset)` selects element zero;
+`setDynamicOffset(binding, offset, arrayElement)` selects another element. Every
+dynamic descriptor array element starts with offset zero. Invalid/non-dynamic
+bindings and out-of-range elements report LogicError in Debug and Release.
+Offsets must meet the device's uniform/storage buffer alignment and range limits.
+The current runtime shader regression exercises scalar dynamic storage windows;
+array and multi-set offset ordering have exact dispatch-capture coverage.
+
+QueryPool's uint32/uint64 result overloads retrieve one scalar per query, starting
+at zero, with WAIT and optionally 64_BIT. The count is bounded by both pool and
+span capacity; an empty output performs no Vulkan call. Every result other than
+VK_SUCCESS, including unexpected VK_NOT_READY with WAIT, reports VulkanError
+(or the configured fatal policy without exceptions). The checked runtime query
+type is non-precise occlusion: empty and rasterized sample counts after fence
+completion. Multi-value pipeline statistics, availability fields and arbitrary
+query result shapes are outside this contract.
+
+PresentInfo owns swapchain-handle/image-index/semaphore arrays and borrows its
+swapchains, including their extension dispatch. Copies and moves preserve those
+borrows and destination views; updateImages reads the borrowed chains' current
+acquired indices. Empty swapchain ranges and chains with no acquired image report
+LogicError. Wait-semaphore ranges may be empty. Acquiring, presenting, recreating
+and tracking presentation completion still require a separately verified WSI
+workflow; these builder tests establish no display integration.
+
+The shared legacy offscreen workflow uses an explicit outgoing subpass dependency
+from color attachment output/write to transfer/read. This also synchronizes the
+automatic final layout transition. The previous R14/R18 pixel-only evidence missed
+that hazard. Linux core/synchronization validation now checks these valid workflows
+and fails on errors independently of their pixels; ordinary applications keep
+their own layer and driver configuration.

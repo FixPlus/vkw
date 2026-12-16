@@ -70,6 +70,8 @@ stdenv.mkDerivation {
     (lib.cmakeFeature "VULKAN_REGISTRY_LOCATION" "${vulkan-headers}/share/vulkan/registry")
     (lib.cmakeFeature "VULKAN_LAYER_DESC_LOCATION" "${vulkan-validation-layers}/share/vulkan/explicit_layer.d")
   ] ++ lib.optionals enableTests [
+    (lib.cmakeBool "VKW_TEST_VALIDATION" true)
+    (lib.cmakeFeature "VKW_TEST_VALIDATION_LAYER_PATH" "${vulkan-validation-layers}/share/vulkan/explicit_layer.d")
     (lib.cmakeFeature "VKW_TEST_SWIFTSHADER_ICD" "${swiftshader}/share/vulkan/icd.d/vk_swiftshader_icd.json")
   ];
 
