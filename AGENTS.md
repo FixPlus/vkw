@@ -175,7 +175,10 @@ the test's working directory (the bundle root). `WSLENV` forwards
 `VK_DRIVER_FILES` to Windows without path translation. Keep the manifest beside
 its driver DLL. The bundle contains no Linux libraries; its
 GoogleTest is statically linked and uses the same `/MD` CRT as the runtime.
-The native source-build CTest entry point lists individual cases.
+The native source-build CTest entry point lists individual cases. It also runs
+the host-side `vkw.generator.feature-map` Python test for synthetic registry
+records. The cross bundle executes the GoogleTest cases; it does not require
+Python or execute that host-side generator test on Windows.
 
 For direct execution/filtering from PowerShell, initialize `REPO_ROOT` as above:
 
@@ -378,7 +381,9 @@ Previously verified in this workspace:
 
 The unit suite covers loader/dispatch failures, allocation and create-info
 lifetimes, wrapper buffer transfers, compute/specialization results, offscreen
-color/depth readback and Vulkan 1.3 dynamic rendering. See
+color/depth readback, Vulkan 1.3 dynamic rendering, allocation statistics and
+linear staging-image row-pitch transfers. Graphics/recorder limits and typed
+feature-record versions have positive/rejection regressions. See
 `docs/supported-scope.md` for precise evidence and remaining workflow limits.
 
 ## Repeatable quality and sanitizer gates

@@ -388,14 +388,17 @@ public:
       Device const &device,
       const RenderPassCreateInfo &createInfo) noexcept(ExceptionsDisabled)
       : vk::RenderPass(device, createInfo.get()),
-        m_numColorAttachments(std::ranges::count_if(
-            createInfo.attachments(), [](auto &&a) { return a.isColor(); })) {}
+        m_numColorAttachments(createInfo.subpasses().empty() ? 0 :
+            createInfo.subpasses().front().colorAttachments().size()),
+        m_subpassCount(createInfo.subpasses().size()) {}
 
   auto numColorAttachments() const { return m_numColorAttachments; }
+  unsigned subpassCount() const noexcept { return m_subpassCount; }
 
 private:
-  // this one ois needed for default pipeline blend state creation.
+  // Subpass-zero color slots configure the default pipeline blend state.
   unsigned m_numColorAttachments;
+  unsigned m_subpassCount;
 };
 
 class RenderingInfo {
@@ -454,11 +457,10 @@ public:
   }
   RenderingInfo &addColorAttachment(const VkRenderingAttachmentInfo &info,
                                     bool enabled) & {
+    if (enabled)
+      postError(LogicError("Multiview is unsupported; pass false for attachment view-mask flags"));
     auto index = m_colorAttachments.size();
     m_colorAttachments.emplace_back(info);
-    if (enabled) {
-      m_info.viewMask |= 1u << index;
-    }
     m_info.colorAttachmentCount = index + 1;
     m_info.pColorAttachments = m_colorAttachments.data();
     return *this;
@@ -486,6 +488,8 @@ public:
     return *this;
   }
   RenderingInfo &setFlags(VkRenderingFlags flags) & {
+    if (flags != 0)
+      postError(LogicError("Dynamic rendering flags for secondary/suspend/resume recording are unsupported"));
     m_info.flags = flags;
     return *this;
   }
@@ -495,8 +499,8 @@ public:
 private:
   VkRenderingInfo m_info{};
   cntr::vector<VkRenderingAttachmentInfo, 2> m_colorAttachments;
-  VkRenderingAttachmentInfo m_depthAttachment;
-  VkRenderingAttachmentInfo m_stencilAttachment;
+  VkRenderingAttachmentInfo m_depthAttachment{};
+  VkRenderingAttachmentInfo m_stencilAttachment{};
 };
 
 } // namespace vkw

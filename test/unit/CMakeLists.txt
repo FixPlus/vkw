@@ -30,3 +30,7 @@ gtest_discover_tests(vkw_unit_tests
         TEST_FILTER "-FakeLoader*"
         TEST_PREFIX "vkw."
         PROPERTIES LABELS "unit;driver" TIMEOUT 60 ${vkw_test_properties})
+
+add_test(NAME vkw.generator.feature-map
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/scripts/tests/test_device_feature_map.py")
+set_tests_properties(vkw.generator.feature-map PROPERTIES LABELS "unit;generator")

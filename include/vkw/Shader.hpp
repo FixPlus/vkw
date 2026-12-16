@@ -15,6 +15,11 @@ public:
     return "Bad shader module";
   }
 };
+template <VkShaderStageFlagBits Stage>
+concept SupportedShaderStage = Stage == VK_SHADER_STAGE_VERTEX_BIT ||
+                               Stage == VK_SHADER_STAGE_FRAGMENT_BIT ||
+                               Stage == VK_SHADER_STAGE_COMPUTE_BIT;
+
 class ShaderBase : public vk::ShaderModule {
 private:
   static std::string_view shaderStageStr(VkShaderStageFlagBits stage) {
@@ -36,6 +41,7 @@ public:
              VkShaderModuleCreateFlags flags = 0) noexcept(ExceptionsDisabled)
       : vk::ShaderModule(device,
                          [&]() {
+                           checkModule(module, stage);
                            VkShaderModuleCreateInfo createInfo{};
                            createInfo.sType =
                                VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
@@ -57,6 +63,11 @@ public:
   static SPIRVModule const &checkModule(
       SPIRVModule const &module,
       VkShaderStageFlagBits expectedStage) noexcept(ExceptionsDisabled) {
+    if (expectedStage != VK_SHADER_STAGE_VERTEX_BIT &&
+        expectedStage != VK_SHADER_STAGE_FRAGMENT_BIT &&
+        expectedStage != VK_SHADER_STAGE_COMPUTE_BIT)
+      postError(LogicError(
+          "Only vertex, fragment and compute shader stages are supported"));
     auto info = SPIRVModuleInfo{module};
     if (info.entryPoints().size() != 1)
       postError(BadShaderModule{[&]() {
@@ -82,12 +93,13 @@ private:
   VkShaderStageFlagBits m_stage;
 };
 
-template <VkShaderStageFlagBits STAGE> class Shader : public ShaderBase {
+template <VkShaderStageFlagBits STAGE>
+  requires SupportedShaderStage<STAGE>
+class Shader : public ShaderBase {
 public:
   Shader(Device const &device, SPIRVModule const &module,
          VkShaderModuleCreateFlags flags = 0) noexcept(ExceptionsDisabled)
-      : ShaderBase(device, ShaderBase::checkModule(module, STAGE), STAGE,
-                   flags) {};
+      : ShaderBase(device, module, STAGE, flags) {};
 };
 
 using FragmentShader = Shader<VK_SHADER_STAGE_FRAGMENT_BIT>;

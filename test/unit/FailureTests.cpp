@@ -1,5 +1,6 @@
 #include "DeviceFixture.hpp"
 #include "DispatchOverride.hpp"
+#include "MinimalShaders.hpp"
 #include "RenderTarget.hpp"
 #include <cstdio>
 #include <cstdlib>
@@ -555,5 +556,349 @@ TEST_F(FakeDispatchTest, RejectsUnsupportedStagingFormatsBeforeAllocating) {
                                 8, 8);
       },
       "single-plane");
+}
+TEST_F(FakeDispatchTest, RejectsShaderStageMismatchAndUnsupportedStage) {
+  auto module = minimalShader(VK_SHADER_STAGE_VERTEX_BIT);
+  expectError<vkw::BadShaderModule>(
+      [&] { vkw::FragmentShader shader(*device, module); },
+      "shader stage mismatch");
+  expectError<vkw::LogicError>(
+      [&] {
+        vkw::ShaderBase shader(*device, module, VK_SHADER_STAGE_GEOMETRY_BIT);
+      },
+      "Only vertex, fragment and compute");
+}
+unsigned passBegins = 0, passEnds = 0;
+VKAPI_ATTR void VKAPI_CALL capturePassBegin(VkCommandBuffer,
+                                            const VkRenderPassBeginInfo *,
+                                            VkSubpassContents) {
+  ++passBegins;
+}
+VKAPI_ATTR void VKAPI_CALL capturePassEnd(VkCommandBuffer) { ++passEnds; }
+TEST_F(FakeDispatchTest, RejectsImplicitSubpassSelectionBeforeRecording) {
+  auto allocator = vkw::DeviceAllocator::createDefault(*device);
+  RenderTarget target(*device, *allocator);
+  vkw::RenderPassCreateInfoBuilder builder(2);
+  auto color = builder.addAttachment(
+      VK_FORMAT_R8G8B8A8_UNORM, VK_SAMPLE_COUNT_1_BIT,
+      VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_STORE,
+      VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE,
+      VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+  auto &first = builder.addSubpass();
+  first.addColorAttachment(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+  auto &second = builder.addSubpass();
+  second.addColorAttachment(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+  builder.addDependency(
+      &first, &second, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+      VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+      VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+      VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_DEPENDENCY_BY_REGION_BIT);
+  vkw::RenderPass pass(*device, vkw::RenderPassCreateInfo(std::move(builder)));
+  ASSERT_EQ(pass.subpassCount(), 2u);
+  vkw::FrameBufferInfo frameInfo(pass, 2, 2);
+  frameInfo.addAttachment(target.view);
+  vkw::FrameBuffer frame(frameInfo);
+  vkw::PipelineLayout layout(*device, vkw::PipelineLayoutInfo{});
+  expectError<vkw::LogicError>(
+      [&] { vkw::GraphicsPipelineCreateInfo info(pass, layout); },
+      "exactly one");
+  vkw::CommandPool pool(*device, VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
+                        familyIndex);
+  vkw::PrimaryCommandBuffer primary(pool);
+  vkw::SecondaryCommandBuffer secondary(pool);
+  auto &core = const_cast<vkw::DeviceCore<1, 0> &>(device->core<1, 0>());
+  DispatchOverride begin(core.vkCmdBeginRenderPass, &capturePassBegin);
+  DispatchOverride end(core.vkCmdEndRenderPass, &capturePassEnd);
+  passBegins = passEnds = 0;
+  {
+    vkw::BufferRecorder recording(primary, 0);
+    expectError<vkw::LogicError>(
+        [&] {
+          auto scope =
+              recording.beginRenderPass(frame, frame.getFullRenderArea());
+        },
+        "exactly one");
+  }
+  expectError<vkw::LogicError>(
+      [&] { vkw::RenderPassRecorder scope(secondary, frame); }, "exactly one");
+  EXPECT_EQ(passBegins, 0u);
+  EXPECT_EQ(passEnds, 0u);
+}
+TEST_F(FakeDispatchTest, RejectsViewportAndMultiviewSubstitution) {
+  auto allocator = vkw::DeviceAllocator::createDefault(*device);
+  RenderTarget target(*device, *allocator);
+  vkw::CommandPool pool(*device, VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
+                        familyIndex);
+  vkw::SecondaryCommandBuffer secondary(pool);
+  {
+    vkw::RenderPassRecorder recording(secondary, target.frame);
+    const VkViewport viewports[] = {{0, 0, 2, 2, 0, 1}, {0, 0, 2, 2, 0, 1}};
+    const VkRect2D scissors[] = {{{0, 0}, {2, 2}}, {{0, 0}, {2, 2}}};
+    expectError<vkw::LogicError>([&] { recording.setViewports(viewports); },
+                                 "one viewport");
+    expectError<vkw::LogicError>(
+        [&] { recording.setViewports({viewports, 1}, 1); }, "index zero");
+    expectError<vkw::LogicError>([&] { recording.setViewports({}); },
+                                 "one viewport");
+    expectError<vkw::LogicError>([&] { recording.setScissors(scissors); },
+                                 "one scissor");
+    expectError<vkw::LogicError>(
+        [&] { recording.setScissors({scissors, 1}, 1); }, "index zero");
+    recording.setViewports({viewports, 1});
+    recording.setScissors({scissors, 1});
+  }
+  vkw::RenderingFormatInfo formats;
+  expectError<vkw::LogicError>(
+      [&] { formats.addColorAttachment(VK_FORMAT_R8G8B8A8_UNORM, true); },
+      "Multiview");
+  EXPECT_EQ(formats.numColorAttachments(), 0u);
+  EXPECT_EQ(formats.get().viewMask, 0u);
+  vkw::RenderingInfo info;
+  expectError<vkw::LogicError>([&] { info.addColorAttachment({}, true); },
+                               "Multiview");
+  expectError<vkw::LogicError>(
+      [&] {
+        info.setFlags(VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT);
+      },
+      "flags");
+  EXPECT_EQ(info.get().viewMask, 0u);
+  EXPECT_EQ(info.get().colorAttachmentCount, 0u);
+  EXPECT_EQ(info.get().flags, 0u);
+}
+class FeatureLimitsTest : public DeviceFixture {
+public:
+  FeatureLimitsTest() : DeviceFixture({1, 3, 0}) {}
+};
+TEST_F(FeatureLimitsTest, RejectsDynamicRenderingWithoutEnabledFeature) {
+  vkw::CommandPool pool(*device, VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
+                        familyIndex);
+  vkw::PrimaryCommandBuffer primary(pool);
+  vkw::RenderingInfo info;
+  {
+    vkw::BufferRecorder recording(primary, 0);
+    expectError<vkw::LogicError>(
+        [&] { auto pass = recording.beginRenderPass(info); },
+        "enabled dynamicRendering feature");
+  }
+  vkw::PipelineLayout layout(*device, vkw::PipelineLayoutInfo{});
+  vkw::RenderingFormatInfo formats;
+  vkw::GraphicsPipelineCreateInfo pipelineInfo(formats, layout);
+  expectError<vkw::LogicError>(
+      [&] { vkw::GraphicsPipeline pipeline(*device, pipelineInfo); },
+      "enabled dynamicRendering feature");
+}
+TEST_F(FakeDispatchTest, RejectsDeviceVersionAboveApplicationVersion) {
+  auto physical = vkw::PhysicalDevice::enumerate(instance).front();
+  ASSERT_GE(physical.supportedApiVersion(), vkw::ApiVersion(1, 1, 0));
+  expectError<vkw::ApiVersionUnsupported>(
+      [&] { physical.requestApiVersion({1, 1, 0}); }, "instance API version");
+}
+TEST_F(FeatureLimitsTest,
+       SelectsExactAggregateVersionsAndPreservesFeatureFloor) {
+  auto physical = vkw::PhysicalDevice::enumerate(instance).front();
+  physical.requestApiVersion({1, 1, 0});
+  EXPECT_EQ(physical.prepareNext(), nullptr);
+  expectError<vkw::LogicError>(
+      [&] {
+        physical.enableFeature(
+            vkw::PhysicalDevice::feature_v11::shaderDrawParameters);
+      },
+      "Vulkan 1.2 aggregate");
+  expectError<vkw::LogicError>(
+      [&] {
+        physical.enableFeature(
+            vkw::PhysicalDevice::feature_v13::dynamicRendering);
+      },
+      "API 1.3");
+  physical.requestApiVersion({1, 2, 0});
+  auto *chain =
+      static_cast<VkPhysicalDeviceVulkan11Features *>(physical.prepareNext());
+  ASSERT_NE(chain, nullptr);
+  EXPECT_EQ(chain->sType,
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES);
+  EXPECT_EQ(chain->pNext, nullptr);
+  physical.requestApiVersion({1, 3, 0});
+  ASSERT_TRUE(physical.isFeatureSupported(
+      vkw::PhysicalDevice::feature_v13::dynamicRendering));
+  physical.enableFeature(vkw::PhysicalDevice::feature_v13::dynamicRendering);
+  chain =
+      static_cast<VkPhysicalDeviceVulkan11Features *>(physical.prepareNext());
+  auto *v13 = static_cast<VkPhysicalDeviceVulkan13Features *>(chain->pNext);
+  ASSERT_NE(v13, nullptr);
+  EXPECT_EQ(v13->sType, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES);
+  EXPECT_EQ(v13->dynamicRendering, VK_TRUE);
+  EXPECT_EQ(v13->pNext, nullptr);
+  auto copy = physical;
+  auto *copied =
+      static_cast<VkPhysicalDeviceVulkan11Features *>(copy.prepareNext());
+  EXPECT_NE(copied, chain);
+  EXPECT_NE(copied->pNext, chain->pNext);
+  expectError<vkw::LogicError>([&] { physical.requestApiVersion({1, 2, 0}); },
+                               "below an enabled typed feature");
+}
+unsigned featureQueryCalls = 0;
+std::vector<VkStructureType> queriedFeatureRecords;
+VKAPI_ATTR void VKAPI_CALL
+noExtendedFeatures(VkPhysicalDevice, VkPhysicalDeviceFeatures2 *features) {
+  ++featureQueryCalls;
+  for (auto *node = static_cast<VkBaseOutStructure *>(features->pNext); node;
+       node = node->pNext) {
+    queriedFeatureRecords.push_back(node->sType);
+    if (node->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES) {
+      auto &record =
+          *reinterpret_cast<VkPhysicalDeviceVulkan11Features *>(node);
+      auto *next = record.pNext;
+      record = {};
+      record.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+      record.pNext = next;
+    } else if (node->sType ==
+               VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES) {
+      auto &record =
+          *reinterpret_cast<VkPhysicalDeviceVulkan13Features *>(node);
+      auto *next = record.pNext;
+      record = {};
+      record.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+      record.pNext = next;
+    } else
+      ADD_FAILURE() << "Unexpected feature record";
+  }
+}
+VKAPI_ATTR void VKAPI_CALL supportDrawParameters(
+    VkPhysicalDevice device, VkPhysicalDeviceFeatures2 *features) {
+  noExtendedFeatures(device, features);
+  for (auto *node = static_cast<VkBaseOutStructure *>(features->pNext); node;
+       node = node->pNext)
+    if (node->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES)
+      reinterpret_cast<VkPhysicalDeviceVulkan11Features *>(node)
+          ->shaderDrawParameters = VK_TRUE;
+}
+TEST_F(FeatureLimitsTest,
+       EnablesSupportedVulkan11RecordAndPreservesItsVersionFloor) {
+  auto &core = const_cast<vkw::InstanceCore<1, 1> &>(instance.core<1, 1>());
+  DispatchOverride query(core.vkGetPhysicalDeviceFeatures2,
+                         &supportDrawParameters);
+  auto physical = vkw::PhysicalDevice::enumerate(instance).front();
+  physical.requestApiVersion({1, 2, 0});
+  ASSERT_TRUE(physical.isFeatureSupported(
+      vkw::PhysicalDevice::feature_v11::shaderDrawParameters));
+  physical.enableFeature(
+      vkw::PhysicalDevice::feature_v11::shaderDrawParameters);
+  auto *chain =
+      static_cast<VkPhysicalDeviceVulkan11Features *>(physical.prepareNext());
+  EXPECT_EQ(chain->shaderDrawParameters, VK_TRUE);
+  EXPECT_EQ(chain->pNext, nullptr);
+  expectError<vkw::LogicError>([&] { physical.requestApiVersion({1, 1, 0}); },
+                               "below an enabled typed feature");
+}
+TEST_F(FeatureLimitsTest, ReportsUnavailableTypedCapabilitiesByName) {
+  auto &core = const_cast<vkw::InstanceCore<1, 1> &>(instance.core<1, 1>());
+  DispatchOverride query(core.vkGetPhysicalDeviceFeatures2,
+                         &noExtendedFeatures);
+  featureQueryCalls = 0;
+  auto physical = vkw::PhysicalDevice::enumerate(instance).front();
+  physical.requestApiVersion({1, 3, 0});
+  EXPECT_EQ(featureQueryCalls, 1u);
+  EXPECT_FALSE(physical.isFeatureSupported(
+      vkw::PhysicalDevice::feature_v11::shaderDrawParameters));
+  EXPECT_FALSE(physical.isFeatureSupported(
+      vkw::PhysicalDevice::feature_v13::dynamicRendering));
+  expectError<vkw::PhysicalDevice::FeatureUnsupported<
+      vkw::PhysicalDevice::feature_v11>>(
+      [&] {
+        physical.enableFeature(
+            vkw::PhysicalDevice::feature_v11::shaderDrawParameters);
+      },
+      "shaderDrawParameters");
+  expectError<vkw::PhysicalDevice::FeatureUnsupported<
+      vkw::PhysicalDevice::feature_v13>>(
+      [&] {
+        physical.enableFeature(
+            vkw::PhysicalDevice::feature_v13::dynamicRendering);
+      },
+      "dynamicRendering");
+}
+PFN_vkGetPhysicalDeviceProperties propertiesOriginal;
+uint32_t reportedApiVersion = VK_API_VERSION_1_1;
+VKAPI_ATTR void VKAPI_CALL reportApi11(VkPhysicalDevice device,
+                                       VkPhysicalDeviceProperties *out) {
+  propertiesOriginal(device, out);
+  out->apiVersion = reportedApiVersion;
+}
+TEST_F(FeatureLimitsTest, DoesNotQueryNewAggregatesOnOlderPhysicalDevices) {
+  auto &core = const_cast<vkw::InstanceCore<1, 0> &>(instance.core<1, 0>());
+  auto &core11 = const_cast<vkw::InstanceCore<1, 1> &>(instance.core<1, 1>());
+  propertiesOriginal = core.vkGetPhysicalDeviceProperties;
+  DispatchOverride properties(core.vkGetPhysicalDeviceProperties, &reportApi11);
+  DispatchOverride query(core11.vkGetPhysicalDeviceFeatures2,
+                         &noExtendedFeatures);
+  for (auto version : {VK_API_VERSION_1_1, VK_API_VERSION_1_2}) {
+    reportedApiVersion = version;
+    featureQueryCalls = 0;
+    queriedFeatureRecords.clear();
+    auto physical = vkw::PhysicalDevice::enumerate(instance).front();
+    EXPECT_EQ(physical.supportedApiVersion(), vkw::ApiVersion(version));
+    if (version == VK_API_VERSION_1_1) {
+      EXPECT_EQ(featureQueryCalls, 0u);
+      EXPECT_TRUE(queriedFeatureRecords.empty());
+    } else {
+      EXPECT_EQ(featureQueryCalls, 1u);
+      EXPECT_EQ(queriedFeatureRecords,
+                (std::vector<VkStructureType>{
+                    VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES}));
+    }
+    EXPECT_FALSE(physical.isFeatureSupported(
+        vkw::PhysicalDevice::feature_v13::dynamicRendering));
+    physical.requestApiVersion(vkw::ApiVersion(version));
+    if (version == VK_API_VERSION_1_1)
+      EXPECT_EQ(physical.prepareNext(), nullptr);
+    else
+      ASSERT_EQ(static_cast<VkPhysicalDeviceVulkan11Features *>(
+                    physical.prepareNext())
+                    ->pNext,
+                nullptr);
+  }
+}
+TEST_F(FakeDispatchTest, RejectsInvalidSampleStateInsteadOfDroppingItsMask) {
+  vkw::PipelineLayout layout(*device, vkw::PipelineLayoutInfo{});
+  vkw::RenderingFormatInfo formats;
+  vkw::GraphicsPipelineCreateInfo info(formats, layout);
+  expectError<vkw::LogicError>(
+      [&] {
+        info.enableMultisampling(static_cast<VkSampleCountFlagBits>(3), false,
+                                 false);
+      },
+      "Invalid rasterization sample count");
+  info.enableMultisampling(VK_SAMPLE_COUNT_64_BIT, false, false);
+  VkSampleMask mask[] = {0x12345678, 0x76543210};
+  info.setSampleMask(mask);
+  info.enableMultisampling(VK_SAMPLE_COUNT_4_BIT, false, false);
+  expectError<vkw::LogicError>(
+      [&] { (void)static_cast<VkGraphicsPipelineCreateInfo>(info); },
+      "Stored sample mask");
+  expectError<vkw::LogicError>([&] { info.enableSampleRateShading(-0.1f); },
+                               "between zero and one");
+  expectError<vkw::LogicError>([&] { info.enableSampleRateShading(0.5f); },
+                               "sampleRateShading feature is not enabled");
+}
+TEST_F(FeatureLimitsTest, RejectsInvalidTypedFeatureIdentifiers) {
+  auto physical = vkw::PhysicalDevice::enumerate(instance).front();
+  physical.requestApiVersion({1, 3, 0});
+  expectError<vkw::LogicError>(
+      [&] {
+        physical.enableFeature(static_cast<vkw::PhysicalDevice::feature>(-1));
+      },
+      "Invalid feature identifier");
+  expectError<vkw::LogicError>(
+      [&] {
+        physical.enableFeature(
+            static_cast<vkw::PhysicalDevice::feature_v11>(-1));
+      },
+      "Invalid feature identifier");
+  expectError<vkw::LogicError>(
+      [&] {
+        physical.enableFeature(
+            static_cast<vkw::PhysicalDevice::feature_v13>(-1));
+      },
+      "Invalid feature identifier");
 }
 } // namespace

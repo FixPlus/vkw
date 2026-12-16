@@ -14,16 +14,16 @@ the supported workflow claim until its named follow-up is completed. See
 | Images/views | Owned 2D RGBA8 color and D32 depth, views, transitions and image-to-buffer readback | RenderTest and DynamicRenderTest assert interior/background pixels and depth occlusion. ImageMetadataTest/ImageTest verify owned queue-family snapshots, allocation/view moves and guarded view lifetimes; metadata aspect tests do not imply rendered-stencil coverage. Other dimensions, arrays/cubes, stencil/packed depth-stencil, mip workflows and arbitrary format combinations remain E08. StagingImageTest additionally round-trips a 7 by 5 RGBA8 pattern through linear/optimal images with actual row pitches and mapping synchronization; unsupported staging formats fail before allocation. See [staging-image contracts](staging-images.md). |
 | Descriptors | Storage-buffer layout, pool, write and single-set compute binding | ComputeTest validates observable shader results. Multiple-set helpers are instantiated; image/sampler/dynamic-offset workflows remain E06. Resource contents are borrowed handles. |
 | Queues/recording | Primary buffer transfer/compute/graphics, queue submission and fence completion | BufferTransferTest, ComputeTest, RenderTest; exact command-argument capture. Batch submit is instantiated. Queues require external synchronization. |
-| Secondary buffers | Inherited legacy render-pass recording/execution, subpass zero | CommandTest captures the secondary level and executes a valid secondary buffer with fence completion. General secondary compute/transfer/dynamic workflows remain E02. |
+| Secondary buffers | Inherited legacy render-pass recording/execution, exactly one subpass | CommandTest captures the secondary level and executes a valid secondary buffer with fence completion. General secondary compute/transfer/dynamic workflows remain E02. |
 | Compute pipelines | Single compute entry point, storage-buffer dispatch and specialization | Exact default and two specialized result arrays; temporary/copy/move constants; reproducible embedded SPIR-V 1.0 fixtures. |
-| Graphics pipelines | Vertex/fragment triangle list, one color attachment, D32 depth, one viewport/scissor | Default draw and drawIndexed render pixels. Other stages, viewports, multisampling/state combinations and expanded graphics workflows remain E01. |
-| Render passes/framebuffers | Owned attachment references, color/depth pass and framebuffer lifetimes | Repeated/copy/move create-info regressions plus real depth-tested rendering. Builder multi-subpass storage is tested; recording/pipeline selection is limited to subpass zero (E02). |
+| Graphics pipelines | Vertex/fragment triangle list, one color attachment, D32 depth, one viewport/scissor | Default draw and drawIndexed render pixels. Stage constraints, rejected viewport/scissor counts, multiview flags and owned sample-mask forwarding have compiler/metadata/error tests. Other stages, viewports, rendered multisampling/state combinations and expanded graphics workflows remain E01. |
+| Render passes/framebuffers | Owned attachment references, color/depth pass and framebuffer lifetimes | Repeated/copy/move create-info regressions plus real depth-tested rendering. Multi-subpass description/raw handles remain available; wrapper pipeline/recording requests reject multiple subpasses before recording (E02). |
 | Dynamic rendering | Vulkan 1.3 with dynamicRendering explicitly enabled; single-view color/depth | DynamicRenderTest renders and reads the same scene. Multiview and dynamic secondary workflows are outside this scope. |
 | Synchronization | Fence completion and transfer/host/shader/image barriers used by workflows | Real shader/copy completion and readback. Semaphore/timeline/event combinations and advanced synchronization remain unverified; use Vulkan rules for raw operations. |
 | Queries/pipeline caches | Public interfaces and independent-header parsing | No query-result/cache-reuse workflow evidence yet (E05). |
 | SPIR-V linking/reflection | Context lifecycle; shader entry-point/stage reflection during creation | Installed smoke consumer and real compute/graphics shader construction. Linked-module results and extended reflection products remain E04. |
 | Surfaces/swapchains/presentation | Win32/Xlib/XCB constructor compilation; explicit backend dependencies | Xlib-only, XCB-only, both and headless installed probes. Real window creation, acquisition/recreation and presentation remain unverified (E03). Headless rendering supplies no display/presentation claim. |
-| Typed feature selection | Selected core, Vulkan 1.1 and Vulkan 1.3 records | Dynamic rendering enable/query and deterministic unavailable-feature tests; R27 tightens version/enum constraints. Vulkan 1.2/1.4 typed feature expansion is E07; this is not complete feature coverage. |
+| Typed feature selection | Core features plus Vulkan11 (API 1.2) and Vulkan13 (API 1.3) aggregate records | Generator filtering, real query/enable chains and deterministic unavailable/older-device capability tests enforce version constraints. Vulkan 1.2/1.4 typed feature expansion is E07; this is not complete feature coverage. |
 
 ## Platform evidence
 
@@ -45,5 +45,6 @@ Wrapper exceptions-off does not imply compiler -fno-exceptions support.
 
 The original review did not measure line coverage. This work reports behavioral,
 compiler and platform evidence; it does not report a numerical coverage rate.
-Remaining version/recorder limits are tracked by R27.
+[Graphics and feature contracts](graphics-and-features.md) describe enforced stage,
+subpass, viewport, dynamic rendering and typed-record limits.
 Remaining bounded expansions are listed in [follow-ups](follow-ups.md).

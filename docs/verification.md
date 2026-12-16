@@ -42,3 +42,28 @@ and the [native sanitizer gate](sanitizers.md). Their negative controls prove
 that malformed formatting, compiler warnings and sanitizer findings fail their
 respective checks. Sanitizer logs name the instrumented scope; default package
 interfaces remain uninstrumented.
+
+CTest also runs `vkw.generator.feature-map`, a host Python regression covering
+exact typed records, Vulkan/Vulkan SC filtering, boolean members and actionable
+missing-record errors. The Windows runtime bundle contains GoogleTest cases,
+not a Python runtime; generator tests run on the Linux build host.
+[Graphics/feature limits](graphics-and-features.md) and
+[linear staging images](staging-images.md) describe the final bounded contracts.
+
+## Local closure on 2026-12-16
+
+The completed refactor was checked locally with the pinned dependencies:
+
+| Gate | Result |
+| --- | --- |
+| Linux x86-64 | Full Debug build (API probes/examples/tests), 59 CTest entries; Release default (59) and exceptions-off/guard-on (62) entries. All flake package, installed-consumer, four API option combinations and Xlib/XCB/headless checks pass. |
+| Linux sanitizers | Guarded ASan/UBSan/LSan: 62 CTest entries, all 3 examples and installed consumer pass; all 4 detection controls detect their intended defects. |
+| Windows x64 Release | MSVC-ABI cross-build/import checks, all 58 GoogleTest cases through native bundle CTest, Clang installed consumer and all 3 standalone examples pass. |
+| Native MSVC 19.44 | All 53 installed headers/API probes compile; a fresh multi-TU consumer rebuild and execution pass against the actual cross-built package. |
+| Quality/evaluation | Formatting and LF/CRLF controls, GCC/Clang/MSVC warning controls, API/CTest failure propagation, reproducible shaders and actionlint pass. ARM64 outputs evaluate; no ARM64 binaries were built or run. |
+
+Logs remain under ignored build/final-*, build/r27-* and
+build/ci/sanitizers/logs. The original MSVC staging-conversion failure is retained
+in build/r26-msvc-before-conversion-fix.log; its explicit conversion and API
+regressions are part of R26. These are local results; hosted CI awaits a push.
+[Supported scope](supported-scope.md) and E01-E08 retain their stated limits.

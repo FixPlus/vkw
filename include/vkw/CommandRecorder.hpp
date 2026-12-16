@@ -164,7 +164,8 @@ public:
   }
 };
 
-// FIXME: multiple subpasses are unsupported.
+// Legacy pass recording supports exactly one subpass (including inherited
+// secondary buffers).
 class RenderPassRecorder final : public DescriptorRecorder {
 public:
   // Secondary command buffers are fully enclosed by render pass, so this
@@ -174,6 +175,9 @@ public:
                      VkCommandBufferUsageFlags flags = 0)
       : DescriptorRecorder(buffer),
         m_ender(nullptr, PassEnder(m_symbols, true, false)) {
+    if (frameBuffer.pass().subpassCount() != 1)
+      postError(
+          LogicError("Render-pass recording requires exactly one subpass"));
     VkCommandBufferBeginInfo info{};
     info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     info.pNext = nullptr;
@@ -228,12 +232,16 @@ public:
   /** Pipeline dynamic state sets */
 
   void setScissors(std::span<const VkRect2D> scissors,
-                   uint32_t firstScissor = 0) noexcept {
+                   uint32_t firstScissor = 0) noexcept(ExceptionsDisabled) {
+    if (firstScissor != 0 || scissors.size() != 1)
+      postError(LogicError("Exactly one scissor at index zero is supported"));
     m_symbols->vkCmdSetScissor(m_buffer, firstScissor, scissors.size(),
                                scissors.data());
   }
   void setViewports(std::span<const VkViewport> viewports,
-                    uint32_t firstViewport = 0) noexcept {
+                    uint32_t firstViewport = 0) noexcept(ExceptionsDisabled) {
+    if (firstViewport != 0 || viewports.size() != 1)
+      postError(LogicError("Exactly one viewport at index zero is supported"));
     m_symbols->vkCmdSetViewport(m_buffer, firstViewport, viewports.size(),
                                 viewports.data());
   }
@@ -245,7 +253,10 @@ private:
                      bool useSecondary = false,
                      std::span<const VkClearValue> clearValues = {})
       : DescriptorRecorder(buffer),
-        m_ender(buffer, PassEnder(m_symbols, false, false)) {
+        m_ender(nullptr, PassEnder(m_symbols, false, false)) {
+    if (frameBuffer.pass().subpassCount() != 1)
+      postError(
+          LogicError("Render-pass recording requires exactly one subpass"));
     VkRenderPassBeginInfo beginInfo{};
     beginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     beginInfo.pNext = nullptr;
@@ -259,6 +270,7 @@ private:
         m_buffer, &beginInfo,
         useSecondary ? VK_SUBPASS_CONTENTS_SECONDARY_COMMAND_BUFFERS
                      : VK_SUBPASS_CONTENTS_INLINE);
+    m_ender.reset(buffer);
   };
   RenderPassRecorder(PrimaryCommandBuffer &buffer,
                      const RenderingInfo &renderInfo)
@@ -402,6 +414,13 @@ public:
   RenderPassRecorder beginRenderPass(const RenderingInfo &info) {
     if (m_buffer->parent().parent().apiVersion() < ApiVersion{1, 3, 0})
       postError(LogicError{"Dynamic rendering requires at least vulkan 1.3"});
+    if (m_buffer->parent()
+            .parent()
+            .physicalDevice()
+            .enabledVulkan13Features()
+            .dynamicRendering == VK_FALSE)
+      postError(LogicError(
+          "Dynamic rendering requires the enabled dynamicRendering feature"));
     return RenderPassRecorder(*m_buffer, info);
   }
 

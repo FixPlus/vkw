@@ -148,7 +148,7 @@ private:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_FEATURES
     default:
-      return "unknown feature";
+      return nullptr;
     }
   }
 
@@ -163,7 +163,7 @@ private:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_VULKAN11_FEATURES
     default:
-      return "unknown feature";
+      return nullptr;
     }
   }
 #endif
@@ -179,7 +179,7 @@ private:
 #undef VKW_FEATURE_ENTRY
 #undef VKW_DUMP_VULKAN13_FEATURES
     default:
-      return "unknown feature";
+      return nullptr;
     }
   }
 #endif
@@ -229,7 +229,7 @@ public:
 #endif
   void *prepareNext() {
 #ifdef VK_VERSION_1_2
-    if (requestedApiVersion() >= ApiVersion(1, 1, 0)) {
+    if (requestedApiVersion() >= ApiVersion(1, 2, 0)) {
       void *ret = &m_enabledVulkan11Features;
       m_enabledVulkan11Features.pNext = nullptr;
 #ifdef VK_VERSION_1_3
@@ -268,6 +268,13 @@ public:
       postError(
           ApiVersionUnsupported("Cannot create device with requested version",
                                 supportedApiVersion(), version));
+    if (version > m_instanceApiVersion)
+      postError(ApiVersionUnsupported(
+          "Device version exceeds the application's instance API version",
+          m_instanceApiVersion, version));
+    if (version < m_enabledFeatureApi)
+      postError(LogicError("Requested API version is below an enabled typed "
+                           "feature's required version"));
     m_requestedApiVersion = version;
   }
 
@@ -289,8 +296,11 @@ public:
     }
   }
   void enableFeature(feature feature) noexcept(ExceptionsDisabled) {
+    const auto *name = m_featureNameMap(feature);
+    if (!name)
+      postError(LogicError("Invalid feature identifier"));
     if (!isFeatureSupported(feature))
-      postError(FeatureUnsupported(feature, m_featureNameMap(feature)));
+      postError(FeatureUnsupported(feature, name));
 
     switch (feature) {
 #define VKW_DUMP_FEATURES
@@ -320,14 +330,21 @@ public:
     }
   }
   void enableFeature(feature_v11 feature) noexcept(ExceptionsDisabled) {
+    const auto *name = m_featureNameMap(feature);
+    if (!name)
+      postError(LogicError("Invalid feature identifier"));
+    if (requestedApiVersion() < ApiVersion(1, 2, 0))
+      postError(LogicError("feature_v11 uses the Vulkan 1.2 aggregate; request "
+                           "API 1.2 or newer"));
     if (!isFeatureSupported(feature))
-      postError(FeatureUnsupported(feature, m_featureNameMap(feature)));
+      postError(FeatureUnsupported(feature, name));
 
+    m_enabledFeatureApi = std::max(m_enabledFeatureApi, ApiVersion(1, 2, 0));
     switch (feature) {
 #define VKW_DUMP_VULKAN11_FEATURES
 #define VKW_FEATURE_ENTRY(X)                                                   \
   case PhysicalDevice::feature_v11::X:                                         \
-    m_enabledVulkan11Features.X = true;                                        \
+    m_enabledVulkan11Features.X = VK_TRUE;                                     \
     break;
 #include "vkw/DeviceFeatures.inc"
 #undef VKW_FEATURE_ENTRY
@@ -352,14 +369,20 @@ public:
     }
   }
   void enableFeature(feature_v13 feature) noexcept(ExceptionsDisabled) {
+    const auto *name = m_featureNameMap(feature);
+    if (!name)
+      postError(LogicError("Invalid feature identifier"));
+    if (requestedApiVersion() < ApiVersion(1, 3, 0))
+      postError(LogicError("feature_v13 requires requested API 1.3 or newer"));
     if (!isFeatureSupported(feature))
-      postError(FeatureUnsupported(feature, m_featureNameMap(feature)));
+      postError(FeatureUnsupported(feature, name));
 
+    m_enabledFeatureApi = std::max(m_enabledFeatureApi, ApiVersion(1, 3, 0));
     switch (feature) {
 #define VKW_DUMP_VULKAN13_FEATURES
 #define VKW_FEATURE_ENTRY(X)                                                   \
   case PhysicalDevice::feature_v13::X:                                         \
-    m_enabledVulkan13Features.X = true;                                        \
+    m_enabledVulkan13Features.X = VK_TRUE;                                     \
     break;
 #include "vkw/DeviceFeatures.inc"
 #undef VKW_FEATURE_ENTRY
@@ -400,7 +423,7 @@ public:
 private:
   PhysicalDevice(Instance const &instance,
                  VkPhysicalDevice device) noexcept(ExceptionsDisabled)
-      : m_physicalDevice(device) {
+      : m_physicalDevice(device), m_instanceApiVersion(instance.apiVersion()) {
 
     // Store Properties features, limits and properties of the physical device
     // for later use Device properties also contain limits and sparse properties
@@ -410,30 +433,31 @@ private:
     instance.core<1, 0>().vkGetPhysicalDeviceFeatures(m_physicalDevice,
                                                       &m_features);
 #ifdef VK_VERSION_1_2
-    if (instance.apiVersion() >= ApiVersion(1, 1, 0)) {
-      m_vulkan11Features.pNext = nullptr;
-      m_vulkan11Features.sType =
-          VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
-      m_enabledVulkan11Features.pNext = nullptr;
-      m_enabledVulkan11Features.sType =
-          VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+    m_vulkan11Features.sType =
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+    m_enabledVulkan11Features.sType =
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
 #ifdef VK_VERSION_1_3
-      if (instance.apiVersion() >= ApiVersion(1, 3, 0)) {
-        m_vulkan13Features.pNext = nullptr;
-        m_vulkan13Features.sType =
-            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
-        m_enabledVulkan13Features.pNext = nullptr;
-        m_enabledVulkan13Features.sType =
-            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    m_vulkan13Features.sType =
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+    m_enabledVulkan13Features.sType =
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+#endif
+    const auto effectiveApi =
+        std::min(instance.apiVersion(), supportedApiVersion());
+    if (effectiveApi >= ApiVersion(1, 2, 0)) {
+#ifdef VK_VERSION_1_3
+      if (effectiveApi >= ApiVersion(1, 3, 0))
         m_vulkan11Features.pNext = &m_vulkan13Features;
-        m_enabledVulkan11Features.pNext = &m_enabledVulkan13Features;
-      }
 #endif
       VkPhysicalDeviceFeatures2 feats{};
       feats.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
       feats.pNext = &m_vulkan11Features;
       instance.core<1, 1>().vkGetPhysicalDeviceFeatures2(m_physicalDevice,
                                                          &feats);
+      // Query chains are transient; copied metadata must not retain owner
+      // pointers.
+      m_vulkan11Features.pNext = nullptr;
     }
 #endif
 
@@ -508,6 +532,8 @@ private:
   cntr::vector<ext, 5> m_enabledExtensions{};
 
   VkPhysicalDevice m_physicalDevice{};
+  ApiVersion m_instanceApiVersion;
+  ApiVersion m_enabledFeatureApi{1, 0, 0};
   ApiVersion m_requestedApiVersion = ApiVersion{1, 0, 0};
 };
 

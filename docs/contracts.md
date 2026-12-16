@@ -127,7 +127,10 @@ must be nonzero and fit VkDeviceSize, buffer/mapped payloads must be trivially
 copyable, image dimensions/layers/mips and depth/color aspects must agree, and
 builder capacities/binding/blend indices must exist. Render-pass dependency
 pointers must identify subpasses owned by that builder (null means external).
-Unknown format channel sizes report zero. Raw Vulkan validity remains the
+Unknown format channel sizes report zero. [Graphics and feature limits](graphics-and-features.md)
+reject unsupported stages, multi-subpass wrapper recording, viewport/scissor
+counts and multiview flags; typed aggregate features require their API versions.
+Raw Vulkan validity remains the
 caller's responsibility beyond these bounded wrapper checks.
 
 Specialization constants own their byte representation. C++ bool is encoded as
