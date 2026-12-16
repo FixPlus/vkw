@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(vkw_installed_consumer LANGUAGES CXX)
 
-find_package(vkw 0.0.4 CONFIG REQUIRED)
+find_package(vkw 0.0.5 CONFIG REQUIRED)
 option(VKW_EXPECT_EXCEPTIONS "Expected public exception setting" ON)
 option(VKW_EXPECT_REFERENCE_GUARD "Expected public reference guard setting" OFF)
 
