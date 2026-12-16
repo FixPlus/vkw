@@ -505,4 +505,55 @@ TEST_F(FakeLoaderTest,
       },
       "Validation callback threw");
 }
+class NoImageAllocation final : public vkw::DeviceAllocator {
+public:
+  using DeviceAllocator::DeviceAllocator;
+  vkw::AllocationStatistics getAllocationStatistics() const
+      noexcept(vkw::ExceptionsDisabled) override {
+    return {};
+  }
+  vkw::DetailedAllocationStatistics getDetailedAllocationStatistics() const
+      noexcept(vkw::ExceptionsDisabled) override {
+    return {};
+  }
+  void onFrame() override {}
+
+private:
+  std::pair<VkBuffer, std::unique_ptr<vkw::DeviceAllocationBase>>
+  m_allocateBuffer(
+      const vkw::AllocationCreateInfo &,
+      const VkBufferCreateInfo &) noexcept(vkw::ExceptionsDisabled) override {
+    vkw::postError(vkw::LogicError("Unexpected buffer allocation"));
+  }
+  std::pair<VkImage, std::unique_ptr<vkw::DeviceAllocationBase>>
+  m_allocateImage(
+      const vkw::AllocationCreateInfo &,
+      const VkImageCreateInfo &) noexcept(vkw::ExceptionsDisabled) override {
+    vkw::postError(
+        vkw::LogicError("Unexpected image allocation before format rejection"));
+  }
+};
+VKAPI_ATTR VkResult VKAPI_CALL rejectLinearFormat(
+    VkPhysicalDevice, VkFormat, VkImageType, VkImageTiling, VkImageUsageFlags,
+    VkImageCreateFlags, VkImageFormatProperties *out) {
+  *out = {};
+  return VK_ERROR_FORMAT_NOT_SUPPORTED;
+}
+TEST_F(FakeDispatchTest, RejectsUnsupportedStagingFormatsBeforeAllocating) {
+  auto &core = const_cast<vkw::InstanceCore<1, 0> &>(instance.core<1, 0>());
+  DispatchOverride query(core.vkGetPhysicalDeviceImageFormatProperties,
+                         &rejectLinearFormat);
+  NoImageAllocation allocator(*device);
+  expectError<vkw::StagingImageUnsupported>(
+      [&] {
+        vkw::StagingImage image(allocator, VK_FORMAT_R8G8B8A8_UNORM, 7, 5);
+      },
+      "Linear staging format is unsupported");
+  expectError<vkw::StagingImageUnsupported>(
+      [&] {
+        vkw::StagingImage image(allocator, VK_FORMAT_G8_B8R8_2PLANE_420_UNORM,
+                                8, 8);
+      },
+      "single-plane");
+}
 } // namespace

@@ -32,4 +32,4 @@ and view interfaces; focused headers never include the umbrella.
 | ImageView.hpp | Typed view configuration, VkImageView ownership and diagnostic image/device references. |
 | ImageOwned.hpp | Concrete typed Image composition with allocation ownership. |
 | SwapChainImage.hpp | Swapchain-owned handles with typed metadata; only SwapChain constructs these wrappers. |
-| StagingImage.hpp | Linear staging-image composition; mapping/capability completion is R26. |
+| StagingImage.hpp | Host-visible linear staging allocation, capability checks and mapped subresource layout. |
