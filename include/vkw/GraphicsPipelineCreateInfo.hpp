@@ -47,6 +47,9 @@ public:
       RenderPass const &renderPass,
       PipelineLayout const &layout) noexcept(ExceptionsDisabled)
       : m_renderPass(&renderPass), m_layout(layout) {
+    if (renderPass.subpassCount() != 1)
+      postError(LogicError(
+          "Graphics pipelines require exactly one render-pass subpass"));
     m_init(m_renderPass->numColorAttachments());
   }
   GraphicsPipelineCreateInfo(
@@ -69,6 +72,8 @@ public:
   }
 
   template <typename Stage>
+    requires(std::same_as<Stage, VertexShader> ||
+             std::same_as<Stage, FragmentShader>)
   GraphicsPipelineCreateInfo &addShader(
       Stage const &shader, SpecializationConstants const &constants = {},
       VkPipelineShaderStageCreateFlags flags = 0) noexcept(ExceptionsDisabled) {
@@ -135,6 +140,18 @@ public:
   enableMultisampling(VkSampleCountFlagBits sampleCount,
                       bool alphaToCoverageEnable,
                       bool alphaToOneEnable) noexcept(ExceptionsDisabled) {
+    switch (sampleCount) {
+    case VK_SAMPLE_COUNT_1_BIT:
+    case VK_SAMPLE_COUNT_2_BIT:
+    case VK_SAMPLE_COUNT_4_BIT:
+    case VK_SAMPLE_COUNT_8_BIT:
+    case VK_SAMPLE_COUNT_16_BIT:
+    case VK_SAMPLE_COUNT_32_BIT:
+    case VK_SAMPLE_COUNT_64_BIT:
+      break;
+    default:
+      postError(LogicError("Invalid rasterization sample count"));
+    }
     m_multisampleState.rasterizationSamples = sampleCount;
     m_multisampleState.alphaToCoverageEnable = alphaToCoverageEnable;
     m_multisampleState.alphaToOneEnable = alphaToOneEnable;
@@ -147,13 +164,17 @@ public:
       postError(LogicError{"enableSampleRateShading() cannot be called if "
                            "multisampling is not enabled"});
     }
-#if 0
-    if (pass().parent().physicalDevice().enabledFeatures().sampleRateShading ==
-        VK_FALSE) {
+    if (!(minRate >= 0.0f && minRate <= 1.0f))
+      postError(
+          LogicError("Minimum sample shading must be between zero and one"));
+    if (layout()
+            .parent()
+            .physicalDevice()
+            .enabledFeatures()
+            .sampleRateShading == VK_FALSE) {
       postError(LogicError{"enableSampleRateShading() cannot be called if "
                            "sampleRateShading feature is not enabled"});
     }
-#endif
 
     m_multisampleState.sampleShadingEnable = VK_TRUE;
     m_multisampleState.minSampleShading = minRate;
@@ -177,14 +198,22 @@ public:
     if (mask.size() !=
         getProperMaskLength(m_multisampleState.rasterizationSamples)) {
       postError(
-          LogicError{"mask provided ro setSampleMask() has incorrect size"});
+          LogicError{"mask provided to setSampleMask() has incorrect size"});
     }
     m_sampleMask.clear();
     std::copy(mask.begin(), mask.end(), std::back_inserter(m_sampleMask));
     return *this;
   }
 
-  operator VkGraphicsPipelineCreateInfo() const noexcept {
+  operator VkGraphicsPipelineCreateInfo() const noexcept(ExceptionsDisabled) {
+    const size_t maskWords =
+        m_multisampleState.rasterizationSamples == VK_SAMPLE_COUNT_64_BIT ? 2
+                                                                          : 1;
+    if (!m_sampleMask.empty() && m_sampleMask.size() != maskWords)
+      postError(LogicError(
+          "Stored sample mask does not match rasterization sample count"));
+    m_multisampleState.pSampleMask =
+        m_sampleMask.empty() ? nullptr : m_sampleMask.data();
     m_colorBlendState.attachmentCount = m_blendStates.size();
     m_colorBlendState.pAttachments = m_blendStates.data();
     m_dynamicState.dynamicStateCount = m_dynStates.size();
@@ -247,7 +276,10 @@ public:
 
   RenderPass const *pass() const noexcept { return m_renderPass; }
 
-  template <typename Stage> auto shader() const noexcept(ExceptionsDisabled) {
+  template <typename Stage>
+    requires(std::same_as<Stage, VertexShader> ||
+             std::same_as<Stage, FragmentShader>)
+  auto shader() const noexcept(ExceptionsDisabled) {
     return m_getStage<Stage>(m_shaders);
   }
 
@@ -320,7 +352,7 @@ private:
   VkPipelineInputAssemblyStateCreateInfo m_inputAssemblyStateCreateInfo;
   VkPipelineRasterizationStateCreateInfo m_rasterizationStateCreateInfo;
 
-  VkPipelineMultisampleStateCreateInfo m_multisampleState{};
+  mutable VkPipelineMultisampleStateCreateInfo m_multisampleState{};
   cntr::vector<VkSampleMask, 2> m_sampleMask;
   VkPipelineDepthStencilStateCreateInfo m_depthStencilState{};
   mutable VkPipelineColorBlendStateCreateInfo m_colorBlendState{};

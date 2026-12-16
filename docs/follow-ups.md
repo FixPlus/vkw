@@ -6,7 +6,7 @@ runtime verification. Unsupported OS/backend configurations remain unsupported.
 
 | ID | Priority | Scope | Owner | Status | Acceptance criteria |
 | --- | --- | --- | --- | --- | --- |
-| E01 | P3 | Broader shader/graphics state | Unassigned | todo | Add explicitly selected stages/state capabilities, positive shader/pixel tests and rejected unsupported combinations; retain the vertex/fragment/compute baseline. |
+| E01 | P3 | Broader shader/graphics state and multiview | Unassigned | todo | Add explicitly selected stages/state capabilities, positive shader/pixel tests and rejected unsupported combinations; retain the vertex/fragment/compute baseline. |
 | E02 | P3 | Multi-subpass and broader secondary recording | Unassigned | todo | Select subpass/inheritance explicitly and verify recorded output/synchronization for each new path; no implicit subpass-zero substitution. |
 | E03 | P2 | Presentation integration | Unassigned | todo | Compile all surface/swapchain/presentation builder operations and run window creation, acquire/present/recreate and lifetime/failure tests on Win32 and selected Linux backends with actual displays. |
 | E04 | P2 | SPIR-V link/reflection products | Unassigned | todo | Link reproducible modules, validate and execute the result, and assert reflected descriptor/layout/entry-point products and failures. |

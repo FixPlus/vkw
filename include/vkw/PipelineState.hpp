@@ -148,10 +148,11 @@ public:
   VkPipelineRenderingCreateInfo const &get() const noexcept { return m_info; }
 
   RenderingFormatInfo &addColorAttachment(VkFormat format, bool active) {
+    if (active)
+      postError(LogicError("Multiview is unsupported; pass false for "
+                           "attachment view-mask flags"));
     auto index = m_colorAttachments.size();
     m_colorAttachments.emplace_back(format);
-    if (active)
-      m_info.viewMask |= 1u << index;
     m_info.colorAttachmentCount = index + 1;
     m_info.pColorAttachmentFormats = m_colorAttachments.data();
     return *this;

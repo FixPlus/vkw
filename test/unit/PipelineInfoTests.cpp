@@ -85,4 +85,36 @@ TEST_F(PipelineInfoTest, RetainsLayoutsFromValueSpansAndBuilderRanges) {
   ASSERT_EQ(layout.info().setLayoutCount, 1u);
   EXPECT_EQ(layout.info().pSetLayouts[0], static_cast<VkDescriptorSetLayout>(descriptor));
 }
+TEST_F(PipelineInfoTest, SampleMasksOwnAndRefreshTheRequestedWords) {
+  vkw::PipelineLayout layout(*device,vkw::PipelineLayoutInfo{});
+  vkw::RenderingFormatInfo formats;vkw::GraphicsPipelineCreateInfo info(formats,layout);
+  const VkGraphicsPipelineCreateInfo empty=info;EXPECT_EQ(empty.pMultisampleState->pSampleMask,nullptr);
+  info.enableMultisampling(VK_SAMPLE_COUNT_64_BIT,false,false);
+  VkSampleMask words[]={0x12345678,0x76543210};info.setSampleMask(words);
+  auto check=[](const vkw::GraphicsPipelineCreateInfo &builder) {
+    VkGraphicsPipelineCreateInfo raw=builder;
+    EXPECT_EQ(raw.pViewportState->viewportCount,1u);EXPECT_EQ(raw.pViewportState->scissorCount,1u);
+    ASSERT_NE(raw.pMultisampleState->pSampleMask,nullptr);
+    EXPECT_EQ(raw.pMultisampleState->pSampleMask[0],0x12345678u);
+    EXPECT_EQ(raw.pMultisampleState->pSampleMask[1],0x76543210u);
+  };
+  check(info);auto copy=info;
+  EXPECT_NE(static_cast<VkGraphicsPipelineCreateInfo>(copy).pMultisampleState->pSampleMask,
+    static_cast<VkGraphicsPipelineCreateInfo>(info).pMultisampleState->pSampleMask);
+  info=vkw::GraphicsPipelineCreateInfo(formats,layout);check(copy);auto moved=std::move(copy);check(moved);
+  copy=moved;check(copy);info=std::move(copy);check(info);
+}
+TEST_F(PipelineInfoTest, BlendSlotsFollowTheSubpassRatherThanAllColorImages) {
+  vkw::RenderPassCreateInfoBuilder builder(1);
+  auto add=[&] {return builder.addAttachment(VK_FORMAT_R8G8B8A8_UNORM,VK_SAMPLE_COUNT_1_BIT,
+    VK_ATTACHMENT_LOAD_OP_DONT_CARE,VK_ATTACHMENT_STORE_OP_STORE,
+    VK_ATTACHMENT_LOAD_OP_DONT_CARE,VK_ATTACHMENT_STORE_OP_DONT_CARE,
+    VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);};
+  auto used=add();add();builder.addSubpass().addColorAttachment(used,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+  vkw::RenderPass pass(*device,vkw::RenderPassCreateInfo(std::move(builder)));
+  EXPECT_EQ(pass.subpassCount(),1u);EXPECT_EQ(pass.numColorAttachments(),1u);
+  vkw::PipelineLayout layout(*device,vkw::PipelineLayoutInfo{});
+  vkw::GraphicsPipelineCreateInfo info(pass,layout);const VkGraphicsPipelineCreateInfo raw=info;
+  EXPECT_EQ(raw.subpass,0u);EXPECT_EQ(raw.pColorBlendState->attachmentCount,1u);
+}
 } // namespace

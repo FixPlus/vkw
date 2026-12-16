@@ -12,6 +12,21 @@ static_assert(STRINGIFY(application_macro) == 91);
 #error Public headers leaked a private layer-map macro
 #endif
 
+template <VkShaderStageFlagBits Stage>
+concept HasTypedShader = requires { typename vkw::Shader<Stage>; };
+static_assert(HasTypedShader<VK_SHADER_STAGE_VERTEX_BIT> &&
+              HasTypedShader<VK_SHADER_STAGE_FRAGMENT_BIT> &&
+              HasTypedShader<VK_SHADER_STAGE_COMPUTE_BIT>);
+static_assert(!HasTypedShader<VK_SHADER_STAGE_GEOMETRY_BIT> &&
+              !HasTypedShader<VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT>);
+template <typename Stage>
+concept GraphicsAcceptsShader =
+    requires(vkw::GraphicsPipelineCreateInfo &builder, const Stage &shader) {
+      builder.addShader(shader);
+    };
+static_assert(GraphicsAcceptsShader<vkw::VertexShader> &&
+              GraphicsAcceptsShader<vkw::FragmentShader>);
+static_assert(!GraphicsAcceptsShader<vkw::ComputeShader>);
 template <typename T>
 concept BufferPayload = requires { typename vkw::Buffer<T>; };
 static_assert(BufferPayload<uint32_t>);

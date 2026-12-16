@@ -32,6 +32,14 @@ protected:
             [&]() {
               VkPipeline pipeline = nullptr;
               VkGraphicsPipelineCreateInfo CI = createInfo;
+              if (CI.renderPass == VK_NULL_HANDLE &&
+                  (device.apiVersion() < ApiVersion(1, 3, 0) ||
+                   device.physicalDevice()
+                           .enabledVulkan13Features()
+                           .dynamicRendering == VK_FALSE))
+                postError(
+                    LogicError("Dynamic rendering requires Vulkan 1.3 and the "
+                               "enabled dynamicRendering feature"));
               VK_CHECK_RESULT(device.core<1, 0>().vkCreateGraphicsPipelines(
                   device, VK_NULL_HANDLE, 1, &CI, HostAllocator::get(),
                   &pipeline))
@@ -58,6 +66,14 @@ protected:
             [&]() {
               VkPipeline pipeline = nullptr;
               VkGraphicsPipelineCreateInfo CI = createInfo;
+              if (CI.renderPass == VK_NULL_HANDLE &&
+                  (device.apiVersion() < ApiVersion(1, 3, 0) ||
+                   device.physicalDevice()
+                           .enabledVulkan13Features()
+                           .dynamicRendering == VK_FALSE))
+                postError(
+                    LogicError("Dynamic rendering requires Vulkan 1.3 and the "
+                               "enabled dynamicRendering feature"));
               VK_CHECK_RESULT(device.core<1, 0>().vkCreateGraphicsPipelines(
                   device, cache, 1, &CI, HostAllocator::get(), &pipeline))
               return pipeline;

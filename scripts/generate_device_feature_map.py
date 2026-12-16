@@ -1,53 +1,38 @@
-import xml.etree.ElementTree as xmlReader
+"""Generate the bounded core/1.1-aggregate/1.3 typed feature selections."""
 import argparse
+from pathlib import Path
+import xml.etree.ElementTree as ET
+
+RECORDS = (("VkPhysicalDeviceFeatures", "VKW_DUMP_FEATURES"),
+           ("VkPhysicalDeviceVulkan11Features", "VKW_DUMP_VULKAN11_FEATURES"),
+           ("VkPhysicalDeviceVulkan13Features", "VKW_DUMP_VULKAN13_FEATURES"))
 
 
-def generate_feature_entry(feature):
-    feature_name = feature.find('name').text
-    return "VKW_FEATURE_ENTRY(" + feature_name + ")\n"
+def vulkan(element):
+    return "vulkan" in element.get("api", "vulkan").split(",")
 
 
-if __name__ == '__main__':
-    args = argparse.ArgumentParser()
+def generate(root):
+    types = {t.get("name"): t for t in root.findall("./types/type") if vulkan(t)}
+    if RECORDS[0][0] not in types:
+        raise ValueError("Missing VkPhysicalDeviceFeatures registry record")
+    lines = []
+    for record, guard in RECORDS:
+        lines.append("#ifdef " + guard)
+        node = types.get(record)
+        if node is not None:
+            for member in node.findall("member"):
+                if vulkan(member) and member.findtext("type") == "VkBool32":
+                    name = member.findtext("name")
+                    if not name:
+                        raise ValueError("Unnamed VkBool32 feature in " + record)
+                    lines.append("VKW_FEATURE_ENTRY(" + name + ")")
+        lines.append("#endif")
+    return "\n".join(lines) + "\n"
 
-    args.add_argument('-path', action='store', default='.',
-                      help='path to vk.xml')
 
-    parsed_args = args.parse_args()
-
-    doc = xmlReader.parse(parsed_args.path + '/vk.xml')
-
-    output = ""
-    for vk_type in doc.getroot().find('types').findall('type'):
-        if vk_type.attrib.get('name') != 'VkPhysicalDeviceFeatures':
-            continue
-        for feature in vk_type.findall('member'):
-            output += generate_feature_entry(feature)
-        break
-    print("#ifdef VKW_DUMP_FEATURES")
-    print(output)
-    print("#endif")
-    output = ""
-    for vk_type in doc.getroot().find('types').findall('type'):
-        if vk_type.attrib.get('name') != 'VkPhysicalDeviceVulkan11Features':
-            continue
-        for feature in filter(lambda n: n.find('name').text != 'sType' and n.find('name').text != 'pNext',
-                              vk_type.findall('member')):
-            output += generate_feature_entry(feature)
-        break
-
-    print("#ifdef VKW_DUMP_VULKAN11_FEATURES")
-    print(output)
-    print("#endif")
-    output = ""
-    for vk_type in doc.getroot().find('types').findall('type'):
-        if vk_type.attrib.get('name') != 'VkPhysicalDeviceVulkan13Features':
-            continue
-        for feature in filter(lambda n: n.find('name').text != 'sType' and n.find('name').text != 'pNext',
-                              vk_type.findall('member')):
-            output += generate_feature_entry(feature)
-        break
-
-    print("#ifdef VKW_DUMP_VULKAN13_FEATURES")
-    print(output)
-    print("#endif")
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-path", type=Path, default=Path("."), help="directory containing vk.xml")
+    args = parser.parse_args()
+    print(generate(ET.parse(args.path / "vk.xml").getroot()), end="")
