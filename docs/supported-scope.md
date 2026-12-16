@@ -9,7 +9,7 @@ the supported workflow claim until its named follow-up is completed. See
 | Area | Implemented/verified scope | Evidence and limitations |
 | --- | --- | --- |
 | Loading/dispatch | Runtime loading, instance/device setup and required-entry validation | LibraryTest, DeviceTest, fake-loader missing-entry/version/extension tests; Linux and Windows loader/runtime execution. |
-| Allocation | VMA-backed buffers/images, mapped access, cache forwarding, aligned host allocator | BufferTransferTest, FakeDispatchTest mapping retry, allocator failure injection and the guarded ASan/UBSan/LSan gate. Detailed allocation statistics remain R25; basic budget fields are not a free-memory guarantee. |
+| Allocation | VMA-backed buffers/images, mapped access, cache forwarding, aligned host allocator | BufferTransferTest, FakeDispatchTest mapping retry, allocator failure injection and the guarded ASan/UBSan/LSan gate. MemoryStatisticsTest verifies owned VMA totals/per-heap/type counts and before/during/after allocation invariants; budget estimates are not a free-memory guarantee. |
 | Buffers | Typed/staging upload, device copy and synchronized readback | Exact patterns of 1/65/257 uint32_t elements; metadata/usage/move regressions; controlled noncoherent seam. Hardware noncoherent memory has not been exercised. |
 | Images/views | Owned 2D RGBA8 color and D32 depth, views, transitions and image-to-buffer readback | RenderTest and DynamicRenderTest assert interior/background pixels and depth occlusion. ImageMetadataTest/ImageTest verify owned queue-family snapshots, allocation/view moves and guarded view lifetimes; metadata aspect tests do not imply rendered-stencil coverage. Other dimensions, arrays/cubes, stencil/packed depth-stencil, mip workflows and arbitrary format combinations remain E08. Staging-image mapping is R26. |
 | Descriptors | Storage-buffer layout, pool, write and single-set compute binding | ComputeTest validates observable shader results. Multiple-set helpers are instantiated; image/sampler/dynamic-offset workflows remain E06. Resource contents are borrowed handles. |
@@ -45,5 +45,5 @@ Wrapper exceptions-off does not imply compiler -fno-exceptions support.
 
 The original review did not measure line coverage. This work reports behavioral,
 compiler and platform evidence; it does not report a numerical coverage rate.
-Remaining statistics/staging-image work is tracked by R25/R26, and version/recorder limits by R27.
+Remaining staging-image work is tracked by R26, and version/recorder limits by R27.
 Remaining bounded expansions are listed in [follow-ups](follow-ups.md).
