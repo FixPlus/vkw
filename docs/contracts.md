@@ -161,7 +161,6 @@ already consistent behavior:
 
 | Task | Remaining contract work |
 | --- | --- |
-| R25 | Replace the explicit unsupported detailed-statistics error with documented values. |
 | R26 | Finish supported linear staging-image capability checks, mapping and row-pitch access. |
 
 Raw Vulkan structs and entry points remain an escape hatch; callers still obey
@@ -191,3 +190,9 @@ images. Recreating/destroying a swapchain invalidates its borrowed images/views;
 no swapchain ownership is transferred. Complete subresource ranges preserve
 color, depth and stencil aspect metadata; this does not add a rendered-stencil
 workflow claim. StagingImage's mapping completion remains R26.
+
+Detailed allocator statistics are owned snapshots, including per-heap/type
+counts and budget estimates. Serialize queries with allocator mutations; driver
+budget usage is not a free-memory guarantee. See
+[allocation statistics](allocation-statistics.md) for field meanings and the
+legacy available field's compatibility behavior.

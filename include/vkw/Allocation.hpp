@@ -6,6 +6,7 @@
 
 #include <vkw/Runtime.h>
 
+#include <array>
 #include <span>
 #include <type_traits>
 #include <variant>
@@ -40,8 +41,29 @@ struct AllocationStatistics {
   cntr::vector<HeapInfo, 2> heaps;
 };
 
+// Owned value snapshots. Allocation bytes exclude unused block space; budget
+// usage may include memory outside this allocator. See
+// docs/allocation-statistics.md.
 struct DetailedAllocationStatistics {
-  /// TODO: implement
+  struct Summary {
+    uint32_t blockCount{}, allocationCount{}, unusedRangeCount{};
+    VkDeviceSize reservedBytes{}, allocationBytes{};
+    VkDeviceSize allocationSizeMin{}, allocationSizeMax{};
+    VkDeviceSize unusedRangeSizeMin{}, unusedRangeSizeMax{};
+  };
+  struct HeapInfo {
+    Summary statistics{};
+    VkDeviceSize capacity{}, usage{}, budget{}, remainingBudget{};
+    VkMemoryHeapFlags flags{};
+  };
+  struct TypeInfo {
+    Summary statistics{};
+    uint32_t heapIndex{};
+    VkMemoryPropertyFlags properties{};
+  };
+  Summary total{};
+  cntr::vector<HeapInfo, 2> heaps;
+  cntr::vector<TypeInfo, 8> memoryTypes;
 };
 
 // Allocator outlives every allocation it creates. Its device reference is a
@@ -243,7 +265,33 @@ public:
   }
   DetailedAllocationStatistics getDetailedAllocationStatistics() const
       noexcept(ExceptionsDisabled) override {
-    postError(LogicError("Detailed allocation statistics are not implemented"));
+    VmaTotalStatistics native{};
+    vmaCalculateStatistics(m_impl.get(), &native);
+    const auto &properties = parent().physicalDevice().memoryProperties();
+    std::array<VmaBudget, VK_MAX_MEMORY_HEAPS> budgets{};
+    vmaGetHeapBudgets(m_impl.get(), budgets.data());
+    DetailedAllocationStatistics result;
+    result.total = summarize(native.total);
+    for (uint32_t i = 0; i < properties.memoryHeapCount; ++i) {
+      const auto &heap = properties.memoryHeaps[i];
+      const auto &budget = budgets[i];
+      result.heaps.push_back(
+          {.statistics = summarize(native.memoryHeap[i]),
+           .capacity = heap.size,
+           .usage = budget.usage,
+           .budget = budget.budget,
+           .remainingBudget =
+               budget.budget > budget.usage ? budget.budget - budget.usage : 0,
+           .flags = heap.flags});
+    }
+    for (uint32_t i = 0; i < properties.memoryTypeCount; ++i) {
+      const auto &type = properties.memoryTypes[i];
+      result.memoryTypes.push_back(
+          {.statistics = summarize(native.memoryType[i]),
+           .heapIndex = type.heapIndex,
+           .properties = type.propertyFlags});
+    }
+    return result;
   }
 
   void onFrame() override {
@@ -251,6 +299,23 @@ public:
   }
 
 private:
+  static DetailedAllocationStatistics::Summary
+  summarize(const VmaDetailedStatistics &value) noexcept {
+    return {.blockCount = value.statistics.blockCount,
+            .allocationCount = value.statistics.allocationCount,
+            .unusedRangeCount = value.unusedRangeCount,
+            .reservedBytes = value.statistics.blockBytes,
+            .allocationBytes = value.statistics.allocationBytes,
+            .allocationSizeMin =
+                value.statistics.allocationCount ? value.allocationSizeMin : 0,
+            .allocationSizeMax =
+                value.statistics.allocationCount ? value.allocationSizeMax : 0,
+            .unusedRangeSizeMin =
+                value.unusedRangeCount ? value.unusedRangeSizeMin : 0,
+            .unusedRangeSizeMax =
+                value.unusedRangeCount ? value.unusedRangeSizeMax : 0};
+  }
+
   std::pair<VkBuffer, std::unique_ptr<DeviceAllocationBase>>
   m_allocateBuffer(const AllocationCreateInfo &allocInfo,
                    VkBufferCreateInfo const

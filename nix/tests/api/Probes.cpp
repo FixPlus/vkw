@@ -45,6 +45,9 @@ void bufferAndImageApis(vkw::Device &device, vkw::DeviceAllocator &allocator) {
   vkw::Buffer<unsigned> buffer(allocator, 16, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                                allocation);
   (void)buffer.mapped();
+  auto statistics = allocator.getDetailedAllocationStatistics();
+  (void)statistics.total.allocationBytes;
+  (void)statistics.memoryTypes.size();
   vkw::StagingBuffer<unsigned> staging(allocator, 16);
   vkw::UniformBuffer<unsigned> uniform(allocator, allocation);
   vkw::StorageBuffer<unsigned> storage(allocator, allocation);
