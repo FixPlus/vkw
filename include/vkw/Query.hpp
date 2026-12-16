@@ -34,9 +34,9 @@ private:
   void m_getResultsImpl(void *pData, uint32_t firstQuery, uint32_t queryCount,
                         size_t dataSize, size_t stride,
                         VkQueryResultFlags flags) noexcept(ExceptionsDisabled) {
-    parent().core<1, 0>().vkGetQueryPoolResults(parent(), *this, firstQuery,
-                                                queryCount, dataSize, pData,
-                                                stride, flags);
+    if (queryCount == 0) return;
+    VK_CHECK_RESULT(parent().core<1, 0>().vkGetQueryPoolResults(
+        parent(), *this, firstQuery, queryCount, dataSize, pData, stride, flags));
   }
   size_t m_size;
 };

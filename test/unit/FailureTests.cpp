@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vkw/Buffer.hpp>
 #include <vkw/CommandRecorder.hpp>
+#include <vkw/Queue.hpp>
 #include <vkw/Validation.hpp>
 
 namespace {
@@ -264,6 +265,40 @@ interceptDeviceLookup(VkDevice device, const char *name) {
   return lookupOriginal(device, name);
 }
 using FakeDispatchTest = DeviceFixture;
+TEST_F(FakeDispatchTest, ValidationSyncNegativeControl) {
+  if (!ValidationCapture::enabled())
+    GTEST_SKIP() << "Isolated validation control only";
+  auto allocator = vkw::DeviceAllocator::createDefault(*device);
+  vkw::AllocationCreateInfo memory{.usage = VMA_MEMORY_USAGE_AUTO};
+  vkw::Buffer<uint32_t> source(*allocator, 4,
+                               VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
+                                   VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+                               memory);
+  vkw::Buffer<uint32_t> destination(*allocator, 4,
+                                    VK_BUFFER_USAGE_TRANSFER_DST_BIT, memory);
+  vkw::CommandPool pool(*device, 0, familyIndex);
+  vkw::PrimaryCommandBuffer commands(pool);
+  vkw::BufferRecorder recording(commands, 0);
+  auto &core = device->core<1, 0>();
+  core.vkCmdFillBuffer(commands, source, 0, VK_WHOLE_SIZE, 1);
+  VkBufferCopy copy{0, 0, 16};
+  // Deliberately omit the transfer-write -> transfer-read dependency.
+  core.vkCmdCopyBuffer(commands, source, destination, 1, &copy);
+}
+TEST_F(FakeDispatchTest, ValidationNegativeControl) {
+  if (!ValidationCapture::enabled())
+    GTEST_SKIP() << "Isolated validation control only";
+  VkBufferCreateInfo info{.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+                          .size = 0,
+                          .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+  VkBuffer buffer = VK_NULL_HANDLE;
+  auto result =
+      device->core<1, 0>().vkCreateBuffer(*device, &info, nullptr, &buffer);
+  if (result == VK_SUCCESS)
+    device->core<1, 0>().vkDestroyBuffer(*device, buffer, nullptr);
+  // Deliberately no assertion here: fixture teardown must turn the layer's
+  // VUID into a test failure even when the test body itself succeeds.
+}
 unsigned endCalls = 0;
 VKAPI_ATTR VkResult VKAPI_CALL failBegin(VkCommandBuffer,
                                          const VkCommandBufferBeginInfo *) {
@@ -900,5 +935,199 @@ TEST_F(FeatureLimitsTest, RejectsInvalidTypedFeatureIdentifiers) {
             static_cast<vkw::PhysicalDevice::feature_v13>(-1));
       },
       "Invalid feature identifier");
+}
+} // namespace
+// R31/R32/R33 controlled dispatch regressions. None requires a display.
+namespace {
+VkResult queryResult = VK_SUCCESS;
+uint32_t queryCalls;
+VKAPI_ATTR VkResult VKAPI_CALL captureQuery(VkDevice, VkQueryPool,
+                                            uint32_t first, uint32_t count,
+                                            size_t capacity, void *,
+                                            VkDeviceSize stride,
+                                            VkQueryResultFlags flags) {
+  ++queryCalls;
+  EXPECT_EQ(first, 0u);
+  EXPECT_EQ(count, 2u);
+  EXPECT_EQ(capacity, stride * 3);
+  EXPECT_EQ(stride, (flags & VK_QUERY_RESULT_64_BIT) ? 8u : 4u);
+  EXPECT_EQ(flags, VK_QUERY_RESULT_WAIT_BIT |
+                       (stride == 8 ? VK_QUERY_RESULT_64_BIT : 0));
+  return queryResult;
+}
+TEST_F(FakeDispatchTest, QueryResultsForwardShapeAndReportErrorsForBothWidths) {
+  vkw::OcclusionQuery query(*device, 2);
+  auto &core = const_cast<vkw::DeviceCore<1, 0> &>(device->core<1, 0>());
+  DispatchOverride hook(core.vkGetQueryPoolResults, &captureQuery);
+  std::array<uint32_t, 3> narrow{11, 12, 13};
+  std::array<uint64_t, 3> wide{21, 22, 23};
+  queryResult = VK_SUCCESS;
+  queryCalls = 0;
+  query.getResults(narrow);
+  query.getResults(wide);
+  EXPECT_EQ(queryCalls, 2u);
+  query.getResults(std::span<uint32_t>{});
+  query.getResults(std::span<uint64_t>{});
+  EXPECT_EQ(queryCalls, 2u);
+  for (auto result : {VK_ERROR_DEVICE_LOST, VK_NOT_READY}) {
+    queryResult = result;
+#ifdef VKW_ENABLE_EXCEPTIONS
+    auto check = [&](auto &output) {
+      try {
+        query.getResults(output);
+        FAIL() << "Expected VulkanError";
+      } catch (const vkw::VulkanError &error) {
+        EXPECT_EQ(error.result(), result);
+      }
+    };
+    check(narrow);
+    check(wide);
+#else
+    const char *diagnostic =
+        result == VK_NOT_READY ? "NOT_READY" : "ERROR_DEVICE_LOST";
+    expectError<vkw::VulkanError>([&] { query.getResults(narrow); },
+                                  diagnostic);
+    expectError<vkw::VulkanError>([&] { query.getResults(wide); }, diagnostic);
+#endif
+  }
+  EXPECT_EQ(narrow[0], 11u);
+  EXPECT_EQ(wide[0], 21u);
+}
+TEST_F(FakeDispatchTest, RejectsInvalidDynamicBindingsAndElements) {
+  const std::array bindings{
+      vkw::DescriptorSetLayoutBinding(4,
+                                      VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC,
+                                      VK_SHADER_STAGE_COMPUTE_BIT, 2),
+      vkw::DescriptorSetLayoutBinding(1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                                      VK_SHADER_STAGE_COMPUTE_BIT)};
+  vkw::DescriptorSetLayout layout(*device, bindings);
+  const std::array sizes{
+      VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 2},
+      VkDescriptorPoolSize{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}};
+  vkw::DescriptorPool pool(*device, 1, sizes,
+                           VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT);
+  vkw::DescriptorSet set(pool, layout);
+  expectError<vkw::LogicError>([&] { set.setDynamicOffset(4, 16, 2); },
+                               "binding/array element");
+  expectError<vkw::LogicError>([&] { set.setDynamicOffset(1, 16); },
+                               "binding/array element");
+  expectError<vkw::LogicError>([&] { set.setDynamicOffset(7, 16); },
+                               "binding/array element");
+}
+uintptr_t nextChain;
+uint32_t acquiredImage;
+unsigned destroyedChains;
+VKAPI_ATTR VkResult VKAPI_CALL createChain(VkDevice,
+                                           const VkSwapchainCreateInfoKHR *,
+                                           const VkAllocationCallbacks *,
+                                           VkSwapchainKHR *out) {
+  *out = reinterpret_cast<VkSwapchainKHR>(++nextChain);
+  return VK_SUCCESS;
+}
+VKAPI_ATTR void VKAPI_CALL destroyChain(VkDevice, VkSwapchainKHR,
+                                        const VkAllocationCallbacks *) {
+  ++destroyedChains;
+}
+VKAPI_ATTR VkResult VKAPI_CALL chainImages(VkDevice, VkSwapchainKHR,
+                                           uint32_t *count, VkImage *images) {
+  *count = 2;
+  if (images) {
+    images[0] = reinterpret_cast<VkImage>(uintptr_t{10});
+    images[1] = reinterpret_cast<VkImage>(uintptr_t{11});
+  }
+  return VK_SUCCESS;
+}
+VKAPI_ATTR VkResult VKAPI_CALL acquireImage(VkDevice, VkSwapchainKHR, uint64_t,
+                                            VkSemaphore, VkFence,
+                                            uint32_t *index) {
+  *index = acquiredImage;
+  return VK_SUCCESS;
+}
+VKAPI_ATTR VkResult VKAPI_CALL presentChain(VkQueue, const VkPresentInfoKHR *) {
+  return VK_SUCCESS;
+}
+PFN_vkGetDeviceProcAddr presentationLookup;
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL presentationAddress(VkDevice device,
+                                                             const char *name) {
+#define PRESENT_ENTRY(symbol, function)                                        \
+  if (std::strcmp(name, symbol) == 0)                                          \
+  return reinterpret_cast<PFN_vkVoidFunction>(&function)
+  PRESENT_ENTRY("vkCreateSwapchainKHR", createChain);
+  PRESENT_ENTRY("vkDestroySwapchainKHR", destroyChain);
+  PRESENT_ENTRY("vkGetSwapchainImagesKHR", chainImages);
+  PRESENT_ENTRY("vkAcquireNextImageKHR", acquireImage);
+  PRESENT_ENTRY("vkQueuePresentKHR", presentChain);
+#undef PRESENT_ENTRY
+  return presentationLookup(device, name);
+}
+TEST_F(FakeDispatchTest, PresentationBuildersOwnArraysAndRetainBorrowedChains) {
+  // Only metadata and extension dispatch are faked; no WSI driver operation is
+  // called. This verifies builders, not presentation/display integration.
+  auto &physical = const_cast<vkw::PhysicalDevice &>(device->physicalDevice());
+  ASSERT_TRUE(physical.extensionSupported(vkw::ext::KHR_swapchain));
+  physical.enableExtension(vkw::ext::KHR_swapchain);
+  auto &core = const_cast<vkw::InstanceCore<1, 0> &>(instance.core<1, 0>());
+  presentationLookup = core.vkGetDeviceProcAddr;
+  DispatchOverride lookup(core.vkGetDeviceProcAddr, &presentationAddress);
+  VkSwapchainCreateInfoKHR info{
+      .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
+      .imageFormat = VK_FORMAT_R8G8B8A8_UNORM,
+      .imageExtent = {8, 8},
+      .imageArrayLayers = 1,
+      .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT};
+  nextChain = 100;
+  destroyedChains = 0;
+  vkw::SwapChain a(*device, info), b(*device, info);
+  vkw::Semaphore wait(*device);
+  expectError<vkw::LogicError>([&] { vkw::PresentInfo unacquired(a); },
+                               "No image has been acquired");
+  std::array<std::reference_wrapper<vkw::SwapChain>, 0> empty;
+  std::array waits{std::ref(wait)};
+  expectError<vkw::LogicError>([&] { vkw::PresentInfo noChains(empty, waits); },
+                               "at least one swapchain");
+  acquiredImage = 0;
+  a.acquireNextImage(wait);
+  acquiredImage = 1;
+  b.acquireNextImage(wait);
+  auto check = [&](const vkw::PresentInfo &builder, uint32_t firstImage = 0) {
+    const VkPresentInfoKHR raw = builder;
+    EXPECT_EQ(raw.sType, VK_STRUCTURE_TYPE_PRESENT_INFO_KHR);
+    ASSERT_EQ(raw.swapchainCount, 2u);
+    ASSERT_EQ(raw.waitSemaphoreCount, 1u);
+    EXPECT_EQ(raw.pSwapchains[0], static_cast<VkSwapchainKHR>(a));
+    EXPECT_EQ(raw.pSwapchains[1], static_cast<VkSwapchainKHR>(b));
+    EXPECT_EQ(raw.pImageIndices[0], firstImage);
+    EXPECT_EQ(raw.pImageIndices[1], 1u);
+    EXPECT_EQ(raw.pWaitSemaphores[0], static_cast<VkSemaphore>(wait));
+  };
+  auto original = [&] {
+    std::array chains{std::ref(a), std::ref(b)};
+    return vkw::PresentInfo(chains, waits);
+  }();
+  check(original);
+  auto copy = original;
+  EXPECT_NE(static_cast<VkPresentInfoKHR>(copy).pImageIndices,
+            static_cast<VkPresentInfoKHR>(original).pImageIndices);
+  vkw::PresentInfo single(a, wait);
+  EXPECT_EQ(static_cast<VkPresentInfoKHR>(single).swapchainCount, 1u);
+  vkw::PresentInfo singleWaits(a, waits);
+  vkw::PresentInfo noWaits(a);
+  EXPECT_EQ(static_cast<VkPresentInfoKHR>(noWaits).waitSemaphoreCount, 0u);
+  original = single;
+  check(copy);
+  auto moved = std::move(copy);
+  check(moved);
+  single = moved;
+  check(single);
+  copy = std::move(single);
+  check(copy);
+  acquiredImage = 1;
+  a.acquireNextImage(wait);
+  copy.updateImages();
+  check(copy, 1);
+  moved.updateImages();
+  check(moved, 1);
+  copy = copy;
+  check(copy, 1);
 }
 } // namespace

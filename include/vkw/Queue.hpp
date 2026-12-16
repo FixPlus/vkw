@@ -18,9 +18,7 @@ public:
   template <forward_range_of<SwapChain> SWA, forward_range_of<Semaphore> SMA>
   PresentInfo(SWA const &swapChains,
               SMA const &waitFor) noexcept(ExceptionsDisabled)
-      : m_swp_ext(decltype(ranges::make_subrange<SwapChain>(swapChains))::get(
-                      *(ranges::make_subrange<SwapChain>(swapChains).begin()))
-                      .ext()) {
+      : m_swp_ext(firstExtension(swapChains)) {
     auto swapChainsSubrange = ranges::make_subrange<SwapChain>(swapChains);
     using swapChainsSubrangeT = decltype(swapChainsSubrange);
     auto waitForSub = ranges::make_subrange<Semaphore>(waitFor);
@@ -34,8 +32,8 @@ public:
 
     std::transform(swapChainsSubrange.begin(), swapChainsSubrange.end(),
                    std::back_inserter(m_pswapChains),
-                   [](auto const &swp) -> SwapChain const * {
-                     return swapChainsSubrangeT::get(swp);
+                   [](auto const &swp) {
+                     return StrongReference<SwapChain const>(swapChainsSubrangeT::get(swp));
                    });
     std::transform(
         waitForSub.begin(), waitForSub.end(),
@@ -50,7 +48,7 @@ public:
     m_fill_info();
   }
 
-  template <forward_range_of<Semaphore> SMA = cntr::vector<Semaphore, 2>>
+  template <forward_range_of<Semaphore> SMA>
   PresentInfo(SwapChain const &swapChain,
               SMA const &waitFor = {}) noexcept(ExceptionsDisabled)
       : m_swp_ext(swapChain.extension()) {
@@ -59,7 +57,7 @@ public:
     using SMASubT = decltype(waitForSub);
 
     m_swapChains.emplace_back(swapChain);
-    m_pswapChains.emplace_back(&swapChain);
+    m_pswapChains.emplace_back(swapChain);
     m_images.emplace_back(swapChain.currentImage());
 
     std::transform(
@@ -100,7 +98,15 @@ public:
     }
   }
 
-  operator VkPresentInfoKHR() const noexcept { return m_info; }
+  operator VkPresentInfoKHR() const noexcept(ExceptionsDisabled) {
+    if (m_swapChains.empty())
+      postError(LogicError("Presentation requires at least one swapchain"));
+    auto info = m_info;
+    info.pWaitSemaphores = m_wait_semaphores.data();
+    info.pSwapchains = m_swapChains.data();
+    info.pImageIndices = m_images.data();
+    return info;
+  }
 
   Extension<ext::KHR_swapchain> const &swapChainExtension() const noexcept {
     return m_swp_ext.get();
@@ -108,14 +114,24 @@ public:
 
   PresentInfo(PresentInfo const &another) noexcept(ExceptionsDisabled)
       : m_wait_semaphores(another.m_wait_semaphores),
+        m_pswapChains(another.m_pswapChains),
         m_swapChains(another.m_swapChains), m_images(another.m_images),
         m_swp_ext(another.m_swp_ext) {
     m_fill_info();
   }
-  PresentInfo(PresentInfo &&another) noexcept = default;
+  PresentInfo(PresentInfo &&another) noexcept
+      : m_wait_semaphores(std::move(another.m_wait_semaphores)),
+        m_pswapChains(std::move(another.m_pswapChains)),
+        m_swapChains(std::move(another.m_swapChains)),
+        m_images(std::move(another.m_images)), m_swp_ext(another.m_swp_ext) {
+    m_fill_info();
+    another.m_fill_info();
+  }
 
   PresentInfo &
   operator=(PresentInfo const &another) noexcept(ExceptionsDisabled) {
+    if (this == &another) return *this;
+    m_pswapChains = another.m_pswapChains;
     m_wait_semaphores = another.m_wait_semaphores;
     m_swapChains = another.m_swapChains;
     m_images = another.m_images;
@@ -124,11 +140,29 @@ public:
     return *this;
   }
 
-  PresentInfo &operator=(PresentInfo &&another) noexcept = default;
+  PresentInfo &operator=(PresentInfo &&another) noexcept {
+    if (this == &another) return *this;
+    m_wait_semaphores = std::move(another.m_wait_semaphores);
+    m_pswapChains = std::move(another.m_pswapChains);
+    m_swapChains = std::move(another.m_swapChains);
+    m_images = std::move(another.m_images);
+    m_swp_ext = another.m_swp_ext;
+    m_fill_info();
+    another.m_fill_info();
+    return *this;
+  }
 
   virtual ~PresentInfo() = default;
 
 private:
+  template <forward_range_of<SwapChain> SWA>
+  static const Extension<ext::KHR_swapchain> &firstExtension(const SWA &chains)
+      noexcept(ExceptionsDisabled) {
+    auto range = ranges::make_subrange<SwapChain>(chains);
+    if (range.begin() == range.end())
+      postError(LogicError("Presentation requires at least one swapchain"));
+    return decltype(range)::get(*range.begin()).extension();
+  }
   void m_fill_info() noexcept {
     m_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
     m_info.pNext = nullptr;

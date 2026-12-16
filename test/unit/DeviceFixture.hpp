@@ -1,23 +1,31 @@
 #pragma once
 
 #include <gtest/gtest.h>
+#include "ValidationCapture.hpp"
 #include <vkw/Device.hpp>
 #include <memory>
 #include <string_view>
 
 class DeviceFixture : public testing::Test {
 protected:
-  const vkw::Library library;
+  ValidationCapture validation;
+  vkw::Library library;
   const vkw::Instance instance;
   vkw::ApiVersion requestedVersion;
   bool dynamicRendering;
 
   explicit DeviceFixture(vkw::ApiVersion version = {1, 0, 0}, bool dynamic = false)
-      : instance(library, [&] {
-          vkw::InstanceCreateInfo info;
-          info.requestApiVersion(version);
-          return info;
-        }()), requestedVersion(version), dynamicRendering(dynamic) {}
+      : instance(validation.create(library, version)), requestedVersion(version), dynamicRendering(dynamic) {
+    validation.attach(instance);
+  }
+  ~DeviceFixture() override { device.reset(); validation.close(); }
+  void TearDown() override {
+    device.reset();
+    validation.close();
+    for (const auto &message : validation.messages) ADD_FAILURE() << message;
+    EXPECT_FALSE(validation.lostDiagnostic);
+    EXPECT_EQ(validation.errors.load(), 0u) << "Core/synchronization validation errors";
+  }
   std::unique_ptr<vkw::Device> device;
   uint32_t familyIndex = 0;
 

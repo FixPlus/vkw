@@ -18,3 +18,20 @@ runtime verification. Unsupported OS/backend configurations remain unsupported.
 New OS/architecture/backend work (including Wayland, macOS, Windows ARM64 and
 Windows Debug) needs its own toolchain, dependency, loader and runtime gates.
 It is not bundled into these bounded reliability changes.
+
+
+R28-R33 provide bounded evidence within E03/E05/E06: presentation builder
+instantiation/storage tests, scalar occlusion results/error reporting and dynamic
+buffer offset capture/scalar shader selection. E03 remains open for displays and
+acquire/present/recreate. E05 retains other query shapes/availability and pipeline
+caches. E06 retains image/sampler descriptors, dynamic-array shader execution and
+broader multi-set/update/lifetime workflows.
+
+Second-audit directions A01-A07 remain future planning inputs: extend validation
+with new capabilities; audit concrete overloads/configuration equality and
+allocation-failure validity; simplify ownership incrementally; prioritize broader
+descriptor/WSI reliability; close cache/SPIR-V products; expand actual platform
+execution; grow formatting and measured coverage in bounded changes. They are
+not completed by R28-R34. PipelineLayoutInfo equality still compares layouts/flags
+without push-constant ranges; this pre-existing related issue is recorded for the
+operation/equality audit rather than expanded into the constructor repair.

@@ -23,12 +23,21 @@ inline RenderPassCreateInfo offscreenPassInfo() {
       VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE,
       VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE,
       VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
-  builder.addSubpass().addColorAttachment(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+  auto &subpass = builder.addSubpass();
+  subpass.addColorAttachment(color, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
       .addDepthAttachment(depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+  // The outgoing dependency also makes the automatic final layout transition
+  // available to the following transfer read.
+  builder.addDependency(&subpass, nullptr,
+      VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+      VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, 0);
   return RenderPassCreateInfo(std::move(builder));
 }
 inline std::vector<uint8_t> render(Device &device, uint32_t family,
-                                   bool indexed = false, bool dynamic = false) {
+                                   bool indexed = false, bool dynamic = false,
+                                   std::array<uint64_t, 2> *samples = nullptr) {
+  std::optional<OcclusionQuery> query;
+  if (samples) query.emplace(device, 1);
   auto allocator = DeviceAllocator::createDefault(device);
   AllocationCreateInfo local{.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
   Image<COLOR, I2D> color(*allocator, local, VK_FORMAT_R8G8B8A8_UNORM,
@@ -63,7 +72,8 @@ inline std::vector<uint8_t> render(Device &device, uint32_t family,
   indices.flush();
   const VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16};
   std::array<std::reference_wrapper<const DescriptorSetLayout>, 0> noSets;
-  PipelineLayout layout(device, noSets, {&push, 1});
+  PipelineLayoutInfo layoutInfo(noSets, {&push, 1});
+  PipelineLayout layout(device, layoutInfo);
   VertexShader vertex(device, SPIRVModule(fixtures::vertexSpirv));
   FragmentShader fragment(device, SPIRVModule(fixtures::fragmentSpirv));
   VertexInputStateCreateInfo<per_vertex<Position>> vertexInput;
@@ -82,6 +92,7 @@ inline std::vector<uint8_t> render(Device &device, uint32_t family,
     BufferRecorder recording(commands, VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
     {
       auto transfer = recording.beginTransferPass();
+      if (query) transfer.resetQuery(*query);
       VkMemoryBarrier inputs{.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
           .srcAccessMask = VK_ACCESS_HOST_WRITE_BIT,
           .dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_INDEX_READ_BIT};
@@ -105,6 +116,7 @@ inline std::vector<uint8_t> render(Device &device, uint32_t family,
       }
     }
     auto drawScene = [&](RenderPassRecorder &recorder) {
+      if (query) recorder.beginQuery(*query, 0, 0);
       recorder.bindPipeline(pipeline);
       VkViewport viewport{0, 0, float(renderWidth), float(renderHeight), 0, 1};
       VkRect2D scissor{{0, 0}, {renderWidth, renderHeight}};
@@ -116,6 +128,7 @@ inline std::vector<uint8_t> render(Device &device, uint32_t family,
       if (indexed) recorder.drawIndexed(3); else recorder.draw(3);
       recorder.pushConstant(layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, green);
       if (indexed) recorder.drawIndexed(3, 1, 3); else recorder.draw(3, 1, 3);
+      if (query) recorder.endQuery(*query, 0);
     };
     VkClearValue colorClear{}; colorClear.color.float32[3] = 1;
     VkClearValue depthClear{}; depthClear.depthStencil = {1.0f, 0};
@@ -159,6 +172,12 @@ inline std::vector<uint8_t> render(Device &device, uint32_t family,
   SubmitInfo submission; submission.addCommands(commands);
   queue.submit(submission, fence);
   if (!fence.wait()) throw std::runtime_error("Render fence timed out");
+  if (samples) {
+    std::array<uint64_t, 1> wide{};
+    std::array<uint32_t, 1> narrow{};
+    query->getResults(wide); query->getResults(narrow);
+    *samples = {wide[0], narrow[0]};
+  }
   readback.invalidate();
   auto pixels = readback.mapped();
   return {pixels.begin(), pixels.begin() + renderWidth * renderHeight * 4};

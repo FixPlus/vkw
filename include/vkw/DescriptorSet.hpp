@@ -54,7 +54,7 @@ public:
       : m_flags(flags) {
     std::ranges::copy(bindings, std::back_inserter(m_bindings));
     std::ranges::sort(m_bindings, [](auto &&lhs, auto &&rhs) {
-      return lhs.binding > rhs.binding;
+      return lhs.binding < rhs.binding;
     });
   }
 
@@ -193,14 +193,17 @@ public:
       : m_set(pool.allocateSet(layout), pool) {
     for (auto const &binding : layout.bindings()) {
       if (binding.hasDynamicOffset())
-        m_dynamicOffsets.emplace_back(binding.binding);
+        for (uint32_t element = 0; element < binding.descriptorCount; ++element)
+          m_dynamicOffsets.emplace_back(binding.binding, element);
     }
   }
 
   struct DynamicOffset {
     uint32_t binding;
     uint32_t offset{0};
-    DynamicOffset(uint32_t bind) noexcept : binding(bind){};
+    uint32_t arrayElement{0};
+    DynamicOffset(uint32_t bind, uint32_t element = 0) noexcept
+        : binding(bind), arrayElement(element) {}
   };
 
   void write(const DescriptorWrite &write) noexcept {
@@ -222,13 +225,19 @@ public:
 
   void setDynamicOffset(uint32_t binding,
                         uint32_t offset) noexcept(ExceptionsDisabled) {
+    setDynamicOffset(binding, offset, 0);
+  }
+
+  // Scalar calls continue to select element zero; arrays may select each element.
+  void setDynamicOffset(uint32_t binding, uint32_t offset,
+                        uint32_t arrayElement) noexcept(ExceptionsDisabled) {
     auto found = std::find_if(m_dynamicOffsets.begin(), m_dynamicOffsets.end(),
-                              [binding](DynamicOffset const &elem) {
-                                return elem.binding == binding;
+                              [binding, arrayElement](DynamicOffset const &elem) {
+                                return elem.binding == binding && elem.arrayElement == arrayElement;
                               });
 
     if (found == m_dynamicOffsets.end())
-      postError(LogicError("No dynamic offset at descriptor binding"));
+      postError(LogicError("No dynamic offset at descriptor binding/array element"));
 
     found->offset = offset;
   }
